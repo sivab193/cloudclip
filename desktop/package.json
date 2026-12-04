@@ -1,7 +1,7 @@
 {
-  "name": "cloudclip-macos",
-  "version": "1.0.0",
-  "description": "Local-first CloudClip clipboard history and screen capture for macOS",
+  "name": "cloudclip-desktop",
+  "version": "1.2.0",
+  "description": "Local-first CloudClip clipboard history and screen capture for macOS and Windows",
   "author": "siv19.dev",
   "main": "src/main.js",
   "type": "commonjs",
@@ -10,7 +10,8 @@
     "test": "node --test test/*.test.js",
     "check": "node --check src/main.js && node --check src/preload.js && node --check src/history-store.js && node --check src/local-server.js && node --check src/renderer.js && node --check src/overlay.js && node --check src/window-picker-preload.js && node --check src/window-picker.js",
     "build:mac": "electron-builder --mac dmg zip",
-    "build:dir": "electron-builder --mac dir"
+    "build:dir": "electron-builder --dir",
+    "build:win": "electron-builder --win nsis zip"
   },
   "devDependencies": {
     "electron": "45.5.0",
@@ -31,12 +32,22 @@
     "mac": {
       "category": "public.app-category.productivity",
       "icon": "../app/assets/images/icon.png",
-      "target": ["dmg", "zip"],
+      "target": [
+        "dmg",
+        "zip"
+      ],
       "minimumSystemVersion": "12.0",
       "extendInfo": {
         "NSAppleEventsUsageDescription": "CloudClip uses system services only when you choose a capture action.",
         "NSScreenCaptureUsageDescription": "CloudClip needs screen recording permission when you choose a snip or screen capture."
       }
+    },
+    "win": {
+      "icon": "../app/assets/images/icon.png",
+      "target": [
+        "nsis",
+        "zip"
+      ]
     },
     "dmg": {
       "sign": false

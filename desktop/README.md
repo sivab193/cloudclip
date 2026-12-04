@@ -1,6 +1,6 @@
-# CloudClip for macOS
+# CloudClip for macOS and Windows
 
-CloudClip for macOS is a local-first clipboard history and screen capture utility. It works without an account, backend, or internet connection. Text, copied images, and captures are written only to Electron's per-user application data directory.
+CloudClip for macOS and Windows is a local-first clipboard history and screen capture utility. It works without an account, backend, or internet connection. Text, copied images, and captures are written only to Electron's per-user application data directory.
 
 ## Features
 
@@ -18,6 +18,8 @@ CloudClip for macOS is a local-first clipboard history and screen capture utilit
 
 ## Keyboard shortcuts
 
+On Windows, `Win+V` opens Quick History and focuses search. Disable **Clipboard history** in Windows Settings → System → Clipboard, then restart CloudClip so it can register the shortcut. If Windows still reserves it, use `Ctrl+Shift+V`; CloudClip shows this status in the app. `Ctrl+Alt+1` through `Ctrl+Alt+5` copy recent clips, and `Ctrl+Shift+3/4/5` capture a window, region, or all screens. `Ctrl+K` focuses search, and `Esc` hides the window to the system tray.
+
 - `⌘⇧V` — open Quick History and focus search
 - `⌃⌥1` … `⌃⌥5` — copy one of the five most recent clips without opening the window
 - `⌘K` — focus history search while the window is open
@@ -28,7 +30,7 @@ CloudClip for macOS is a local-first clipboard history and screen capture utilit
 
 ## Develop
 
-Requires Node 22.13 or newer and macOS 12 or newer.
+Requires Node 22.13 or newer and macOS 12 or newer, or Windows 10/11.
 
 ```sh
 cd desktop
@@ -45,6 +47,8 @@ The first screen capture prompts macOS for Screen Recording permission. If permi
 ```sh
 cd desktop
 npm run build:mac
+# On Windows:
+npm run build:win
 ```
 
 Artifacts are written to `desktop/dist/`. Local unsigned builds may require Control-click → Open. Public distribution still needs an Apple Developer ID certificate and notarization.
@@ -52,3 +56,4 @@ Artifacts are written to `desktop/dist/`. Local unsigned builds may require Cont
 ## Local data
 
 Development data is stored under Electron's `CloudClip` user-data directory. Production data uses the packaged app's corresponding `Application Support` directory. `history.json` and capture PNGs are created with user-only file permissions. Clearing history removes both metadata and locally stored capture files.
+

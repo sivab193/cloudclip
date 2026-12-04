@@ -12,14 +12,8 @@ const subscribe = () => () => {};
 const clientSnapshot = () => true;
 const serverSnapshot = () => false;
 
-const platforms = [
-  { name: 'Web', icon: 'globe-outline', live: true },
-  { name: 'iOS', icon: 'logo-apple', live: false },
-  { name: 'Android', icon: 'logo-android', live: false },
-  { name: 'macOS', icon: 'desktop-outline', live: true },
-  { name: 'Windows', icon: 'logo-windows', live: false },
-  { name: 'Linux', icon: 'terminal-outline', live: false },
-] as const;
+type ReleaseDownloads = { release: string; macos: string | null; windows: string | null; android: string | null };
+const releasePage = 'https://github.com/sivab193/cloudclip/releases/latest';
 
 export default function Description({ openLoginInitially = false }: { openLoginInitially?: boolean }) {
   const styles = useThemedStyles(makeStyles);
@@ -30,6 +24,25 @@ export default function Description({ openLoginInitially = false }: { openLoginI
   const compact = !hydrated || width < 860;
   const [login, setLogin] = useState(false);
   const [regionDestination, setRegionDestination] = useState<'/' | '/shared' | '/share' | null>(null);
+  const [downloads, setDownloads] = useState<ReleaseDownloads | null>(null);
+
+  useEffect(() => {
+    fetch('https://api.github.com/repos/sivab193/cloudclip/releases/latest').then(response => response.ok ? response.json() : null)
+      .then((result: { html_url: string; assets: Array<{ name: string; browser_download_url: string }> } | null) => {
+        if (!result) return;
+        const asset = (pattern: RegExp) => result.assets.find(({ name }) => pattern.test(name))?.browser_download_url || null;
+        setDownloads({ release: result.html_url, macos: asset(/\.dmg$/i), windows: asset(/^CloudClip Setup .*\.exe$/i), android: asset(/\.apk$/i) });
+      }).catch(() => {});
+  }, []);
+
+  const platforms = [
+    { name: 'Web', icon: 'globe-outline', live: true, url: null },
+    { name: 'iOS', icon: 'logo-apple', live: false, url: null },
+    { name: 'Android', icon: 'logo-android', live: Boolean(downloads?.android), url: downloads?.android },
+    { name: 'macOS', icon: 'desktop-outline', live: Boolean(downloads?.macos), url: downloads?.macos },
+    { name: 'Windows', icon: 'logo-windows', live: Boolean(downloads?.windows), url: downloads?.windows },
+    { name: 'Linux', icon: 'terminal-outline', live: false, url: null },
+  ] as const;
 
   useEffect(() => {
     if (openLoginInitially) setLogin(true);
@@ -54,10 +67,14 @@ export default function Description({ openLoginInitially = false }: { openLoginI
           <Pressable accessibilityRole="button" onPress={() => go('/')} style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}>
             <Text style={styles.secondaryText}>Log in / Sign up</Text>
           </Pressable>
-          <Pressable accessibilityRole="link" accessibilityLabel="Download CloudClip for macOS" onPress={() => void Linking.openURL('https://cclip.cc/downloads/cloudclip-macos.dmg')} style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}>
+          <Pressable accessibilityRole="link" accessibilityLabel="Download CloudClip for macOS from GitHub Releases" onPress={() => void Linking.openURL(downloads?.macos || releasePage)} style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}>
             <Ionicons name="logo-apple" size={17} color={t.primary} />
             <Text style={styles.secondaryText}>Download for macOS</Text>
           </Pressable>
+          {downloads?.windows && <Pressable accessibilityRole="link" accessibilityLabel="Download CloudClip for Windows from GitHub Releases" onPress={() => void Linking.openURL(downloads.windows!)} style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}>
+            <Ionicons name="logo-windows" size={17} color={t.primary} />
+            <Text style={styles.secondaryText}>Download for Windows</Text>
+          </Pressable>}
         </View>
         <Pressable accessibilityRole="link" onPress={() => go('/shared')} style={styles.existingLink}>
           <Text style={styles.existingText}>Have a shared link? Open it</Text>
@@ -89,8 +106,8 @@ export default function Description({ openLoginInitially = false }: { openLoginI
     </View>
 
     <View style={styles.platformSection}>
-      <View style={styles.sectionHeading}><Text style={styles.sectionTitle}>Available today. More on the way.</Text><Text style={styles.sectionIntro}>CloudClip works on the web and macOS now. The Mac app keeps clipboard history and screen captures local until you choose to sync.</Text></View>
-      <View style={styles.platforms}>{platforms.map(platform => <View key={platform.name} style={[styles.platform, !platform.live && styles.platformSoon]}><Ionicons name={platform.icon} size={21} color={platform.live ? t.primary : t.textDisabled} /><Text style={[styles.platformName, !platform.live && styles.platformNameSoon]}>{platform.name}</Text><Text style={[styles.platformState, platform.live ? styles.platformLive : styles.platformStateSoon]}>{platform.live ? 'Live' : 'Coming soon'}</Text></View>)}</View>
+      <View style={styles.sectionHeading}><Text style={styles.sectionTitle}>Available today. More on the way.</Text><Text style={styles.sectionIntro}>CloudClip works on the web, macOS, and Windows. The desktop apps keep clipboard history and screen captures local until you choose to sync. Downloads come from the latest GitHub Release.</Text></View>
+      <View style={styles.platforms}>{platforms.map(platform => <Pressable key={platform.name} accessibilityRole={platform.url ? 'link' : undefined} onPress={platform.url ? () => void Linking.openURL(platform.url!) : undefined} style={[styles.platform, !platform.live && styles.platformSoon]}><Ionicons name={platform.icon} size={21} color={platform.live ? t.primary : t.textDisabled} /><Text style={[styles.platformName, !platform.live && styles.platformNameSoon]}>{platform.name}</Text><Text style={[styles.platformState, platform.live ? styles.platformLive : styles.platformStateSoon]}>{platform.live ? 'Live' : 'Coming soon'}</Text></Pressable>)}</View>
       <View style={[styles.upNext, compact && styles.upNextCompact]}><View style={styles.nextItem}><Ionicons name="document-attach-outline" size={21} color={t.primary} /><Text style={styles.nextText}>Encrypted file transfer <Text style={styles.nextSoon}>— coming soon</Text></Text></View><View style={styles.nextItem}><Ionicons name="keypad-outline" size={21} color={t.primary} /><Text style={styles.nextText}>CloudClip keyboard <Text style={styles.nextSoon}>— coming soon</Text></Text></View></View>
     </View>
 

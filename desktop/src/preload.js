@@ -1,6 +1,8 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('cloudclip', {
+  platform: process.platform,
+  getShortcutStatus: () => ipcRenderer.invoke('shortcut:status'),
   getState: () => ipcRenderer.invoke('history:list'),
   addText: (text) => ipcRenderer.invoke('history:add-text', text),
   copy: (id) => ipcRenderer.invoke('history:copy', id),

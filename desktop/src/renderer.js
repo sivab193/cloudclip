@@ -2,12 +2,20 @@ const list = document.querySelector('#history-list');
 const empty = document.querySelector('#empty');
 const search = document.querySelector('#search');
 const status = document.querySelector('#status');
+const isWindows = window.cloudclip.platform === 'win32';
+if (isWindows) {
+  const replacements = [['⌘⇧V', 'Win+V'], ['⌘⇧3', 'Ctrl+Shift+3'], ['⌘⇧4', 'Ctrl+Shift+4'], ['⌘⇧5', 'Ctrl+Shift+5'], ['⌘1–5', 'Ctrl+Alt+1–5'], ['⌘K', 'Ctrl+K'], ['Mac', 'PC'], ['Finder', 'File Explorer'], ['macOS firewall', 'Windows Firewall'], ['menu bar', 'system tray']];
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (!node.parentElement?.closest('script,style')) for (const [from, to] of replacements) node.textContent = node.textContent.replaceAll(from, to);
+  }
+}
 let state = { items: [], settings: {} };
 let localServerStatus = { running: false };
 
 const announce = (message) => { status.textContent = ''; requestAnimationFrame(() => { status.textContent = message; }); };
 const timeLabel = (iso) => new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
-const fileUrl = (filePath) => `file://${filePath.split('/').map(encodeURIComponent).join('/')}`;
+const fileUrl = (filePath) => `file://${isWindows ? '/' : ''}${encodeURI(filePath.replaceAll('\\', '/')).replaceAll('#', '%23').replaceAll('?', '%3F')}`;
 
 function render() {
   const query = search.value.trim().toLocaleLowerCase();
@@ -19,12 +27,12 @@ function render() {
     element.dataset.id = item.id;
     const recentIndex = state.items.findIndex((candidate) => candidate.id === item.id);
     const shortcut = element.querySelector('.shortcut-number');
-    if (recentIndex >= 0 && recentIndex < 5) shortcut.textContent = `⌘${recentIndex + 1}`;
+    if (recentIndex >= 0 && recentIndex < 5) shortcut.textContent = `${isWindows ? 'Ctrl+Alt+' : '⌘'}${recentIndex + 1}`;
     if (item.type === 'text') element.querySelector('.item-content strong').textContent = item.text.replace(/\s+/g, ' ');
     else element.querySelector('img').src = fileUrl(item.path);
     const copyButton = element.querySelector('[data-action=copy]');
     const itemLabel = item.type === 'text' ? item.text.replace(/\s+/g, ' ').slice(0, 80) : 'screen capture';
-    copyButton.setAttribute('aria-label', `Copy ${itemLabel}${recentIndex < 5 ? `, shortcut Command ${recentIndex + 1}` : ''}`);
+    copyButton.setAttribute('aria-label', `Copy ${itemLabel}${recentIndex < 5 ? `, shortcut ${isWindows ? 'Control Alt' : 'Command'} ${recentIndex + 1}` : ''}`);
     element.querySelector('.item-content small').textContent = `${item.pinned ? 'Pinned · ' : ''}${item.source} · ${timeLabel(item.createdAt)}${item.syncedAt ? ' · sent' : ''}`;
     const pin = element.querySelector('[data-action=pin]');
     if (pin) { pin.textContent = item.pinned ? 'Unpin' : 'Pin'; pin.setAttribute('aria-label', `${item.pinned ? 'Unpin' : 'Pin'} ${item.type === 'text' ? 'clip' : 'capture'}`); }
@@ -76,13 +84,13 @@ search.addEventListener('input', render);
 document.querySelector('#capture-region').addEventListener('click', () => window.cloudclip.captureRegion());
 document.querySelector('#empty-capture').addEventListener('click', () => window.cloudclip.captureRegion());
 document.querySelector('#capture-window').addEventListener('click', async () => {
-  if (!await window.cloudclip.captureWindow()) announce('Window capture failed. Check Screen Recording permission in System Settings.');
+  if (!await window.cloudclip.captureWindow()) announce(isWindows ? 'Window capture failed. Try again after opening the target window.' : 'Window capture failed. Check Screen Recording permission in System Settings.');
 });
 document.querySelector('#capture-screen').addEventListener('click', async () => {
   const count = await window.cloudclip.captureScreen();
-  announce(count ? `${count} ${count === 1 ? 'screen' : 'screens'} captured locally. The last screen is ready to paste.` : 'Capture failed. Check Screen Recording permission in System Settings.');
+  announce(count ? `${count} ${count === 1 ? 'screen' : 'screens'} captured locally. The last screen is ready to paste.` : isWindows ? 'Screen capture failed.' : 'Capture failed. Check Screen Recording permission in System Settings.');
 });
-document.querySelector('#open-storage').addEventListener('click', async () => announce(await window.cloudclip.openStorage() ? 'Opened the local data folder in Finder.' : 'Could not open the local data folder.'));
+document.querySelector('#open-storage').addEventListener('click', async () => announce(await window.cloudclip.openStorage() ? `Opened the local data folder in ${isWindows ? 'File Explorer' : 'Finder'}.` : 'Could not open the local data folder.'));
 document.querySelector('#clear-all').addEventListener('click', async () => { if (confirm('Delete all local clipboard history? Pinned items will also be removed.')) { await window.cloudclip.clear(); announce('Local history cleared.'); } });
 list.addEventListener('click', async (event) => {
   const button = event.target.closest('button'); const item = event.target.closest('.history-item');
@@ -90,7 +98,7 @@ list.addEventListener('click', async (event) => {
   const id = item.dataset.id; const action = button.dataset.action;
   if (action === 'copy') {
     const copied = await window.cloudclip.copy(id);
-    announce(copied ? 'Copied to the Mac clipboard. Paste with Command V.' : 'Could not copy this item. Its local file may be unavailable.');
+    announce(copied ? `Copied to the clipboard. Paste with ${isWindows ? 'Ctrl+V' : 'Command V'}.` : 'Could not copy this item. Its local file may be unavailable.');
   }
   if (action === 'pin') await window.cloudclip.togglePin(id);
   if (action === 'delete') await window.cloudclip.remove(id);
@@ -134,6 +142,9 @@ document.querySelector('#settings-form').addEventListener('change', async () => 
 });
 
 Promise.all([refresh(), window.cloudclip.getLocalServerStatus()]).then(([, status]) => { localServerStatus = status; renderLocalServer(); });
+if (isWindows) window.cloudclip.getShortcutStatus().then(({ quickHistoryRegistered }) => {
+  if (!quickHistoryRegistered) announce('Win+V is unavailable. Disable Windows clipboard history and restart CloudClip. Ctrl+Shift+V opens history meanwhile.');
+});
 
 const captureToolbar = document.querySelector('[role="toolbar"]');
 if (!('focusGroup' in HTMLElement.prototype)) {

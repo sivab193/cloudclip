@@ -18,6 +18,38 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run check
+      - run: npm run build:win
+      - name: Attach Windows builds to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        shell: pwsh
+        run: |
+          $assets = @(Get-ChildItem dist -File | Where-Object { $_.Name -like 'CloudClip Setup *.exe' -or $_.Name -like 'CloudClip-*-win.zip' })
+          if ($assets.Count -ne 2) { throw "Expected Windows installer and ZIP; found $($assets.Count) assets." }
+          foreach ($asset in $assets) {
+            gh release upload $env:RELEASE_TAG $asset.FullName --clobber
+            if ($LASTEXITCODE -ne 0) { throw "Failed to upload $($asset.Name)" }
+          }
+
   macos:
     runs-on: macos-latest
     defaults:
