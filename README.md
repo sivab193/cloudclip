@@ -1,6 +1,6 @@
 # CloudClip
 
-CloudClip is a quiet place to keep useful text and share it through private, expiring links. The [web app](https://cclip.cc) is available now. A local-first macOS app is available in [`desktop/`](desktop/README.md); iOS, Android, Windows and Linux apps remain on the roadmap.
+CloudClip is a quiet place to keep useful text and share it through private, expiring links. The [web app](https://cclip.cc) is available now. Local-first macOS and Windows apps are available in [`desktop/`](desktop/README.md); download builds from the [latest GitHub Release](https://github.com/sivab193/cloudclip/releases/latest). iOS and Linux apps remain on the roadmap.
 
 The website has an [About page](https://cclip.cc/about), a [privacy policy](https://cclip.cc/privacy), and an account-free sharing flow. CloudClip is built in the open by [siv19.dev](https://siv19.dev/); the site footer also links to [GitHub](https://github.com/sivab193), [LinkedIn](https://www.linkedin.com/in/sivab193/), and [Instagram](https://www.instagram.com/siv19.dev/). The source repository is [sivab193/cloudclip](https://github.com/sivab193/cloudclip).
 
@@ -77,7 +77,7 @@ eas build --platform android --profile preview
 
 When the build finishes, EAS provides an install link that can be shared directly with testers. The `production` profile creates an Android App Bundle (`.aab`) for Google Play instead of an APK.
 
-## Run the macOS app locally
+## Run the desktop app locally
 
 ```sh
 cd desktop
@@ -87,7 +87,7 @@ npm run check
 npm start
 ```
 
-See the [macOS development and packaging guide](desktop/README.md) for capture permissions, local storage behavior, keyboard shortcuts, and building a DMG.
+See the [desktop development and packaging guide](desktop/README.md) for local storage, keyboard shortcuts, and macOS and Windows builds.
 
 ## Architecture and release
 

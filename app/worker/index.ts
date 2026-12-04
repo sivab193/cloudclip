@@ -19,6 +19,22 @@ const REGION_CENTERS = {
   us: { latitude: 39.0438, longitude: -77.4874 },
 };
 
+async function latestRelease() {
+  const response = await fetch('https://api.github.com/repos/sivab193/cloudclip/releases/latest', {
+    headers: { 'User-Agent': 'CloudClip-Website', Accept: 'application/vnd.github+json' },
+    cf: { cacheTtl: 300, cacheEverything: true },
+  });
+  if (!response.ok) return Response.json({ error: 'Release information unavailable' }, { status: 502 });
+  const release = await response.json() as { html_url: string; assets: Array<{ name: string; browser_download_url: string }> };
+  const asset = (pattern: RegExp) => release.assets.find(({ name }) => pattern.test(name))?.browser_download_url || null;
+  return Response.json({
+    release: release.html_url,
+    macos: asset(/\.dmg$/i),
+    windows: asset(/^CloudClip Setup .*\.exe$/i),
+    android: asset(/\.apk$/i),
+  }, { headers: { 'Cache-Control': 'public, max-age=300' } });
+}
+
 function distanceSquared(latitude: number, longitude: number, center: { latitude: number; longitude: number }) {
   const latitudeDelta = latitude - center.latitude;
   const longitudeDelta = (longitude - center.longitude) * Math.cos(latitude * Math.PI / 180);
@@ -117,6 +133,7 @@ export default {
     const url = new URL(request.url);
     const release = RELEASES[url.pathname as keyof typeof RELEASES];
     if (release) return download(request, env, release);
+    if (url.pathname === '/api/releases/latest') return latestRelease();
     if (url.pathname === '/api/region') return regionResponse(request);
     if (url.pathname === '/api/share-preview') {
       const code = (url.searchParams.get('code') || '').toUpperCase();

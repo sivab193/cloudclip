@@ -17,6 +17,9 @@ let windowPicker;
 let windowCaptureSources = new Map();
 let localServer;
 let localServerToken;
+let quickHistoryRegistered = false;
+const isWindows = process.platform === 'win32';
+const quickHistoryShortcut = isWindows ? 'Super+V' : 'CommandOrControl+Shift+V';
 const APP_URL = 'https://us.cclip.cc';
 
 function menuBarIcon() {
@@ -27,7 +30,7 @@ function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1040, height: 720, minWidth: 760, minHeight: 540,
     title: 'CloudClip', backgroundColor: nativeTheme.shouldUseDarkColors ? '#10151b' : '#f6f5f1',
-    titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 18, y: 18 },
+    ...(isWindows ? {} : { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 18, y: 18 } }),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true },
   });
   mainWindow.loadFile(path.join(__dirname, 'index.html'));
@@ -58,22 +61,24 @@ function broadcast() {
 function startClipboardMonitor() {
   clearInterval(pollTimer);
   pollTimer = setInterval(async () => {
-    if (!store.list().settings.monitorClipboard) return;
-    const clipboardText = await Promise.resolve(clipboard.readText());
-    const text = typeof clipboardText === 'string' ? clipboardText : '';
-    const image = await readClipboardImage();
-    let item = null;
-    if (!image.isEmpty()) {
-      const png = image.toPNG();
-      const digest = hash(png);
-      if (digest !== previousClipboardHash) item = store.addImage(png);
-      previousClipboardHash = digest;
-    } else if (text.trim()) {
-      const digest = hash(`text:${text}`);
-      if (digest !== previousClipboardHash) item = store.addText(text);
-      previousClipboardHash = digest;
-    }
-    if (item) broadcast();
+    try {
+      if (!store.list().settings.monitorClipboard) return;
+      const clipboardText = await Promise.resolve(clipboard.readText());
+      const text = typeof clipboardText === 'string' ? clipboardText : '';
+      const image = await readClipboardImage();
+      let item = null;
+      if (!image.isEmpty()) {
+        const png = image.toPNG();
+        const digest = hash(png);
+        if (digest !== previousClipboardHash) item = store.addImage(png);
+        previousClipboardHash = digest;
+      } else if (text.trim()) {
+        const digest = hash(`text:${text}`);
+        if (digest !== previousClipboardHash) item = store.addText(text);
+        previousClipboardHash = digest;
+      }
+      if (item) broadcast();
+    } catch { /* Windows clipboard can be temporarily locked by another process. */ }
   }, 750);
 }
 
@@ -95,11 +100,11 @@ function rebuildTrayMenu() {
   if (!tray || !store) return;
   const recent = store.list().items.slice(0, 5).map((item, index) => ({
     label: `${index + 1}. ${item.type === 'text' ? item.text.replace(/\s+/g, ' ').slice(0, 38) : `Screen capture · ${new Date(item.createdAt).toLocaleTimeString()}`}`,
-    accelerator: `CommandOrControl+${index + 1}`,
+    accelerator: `${isWindows ? 'Control+Alt' : 'CommandOrControl'}+${index + 1}`,
     click: () => copyItem(item.id),
   }));
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: 'Open Quick History', accelerator: 'CommandOrControl+Shift+V', click: () => showWindow(true) },
+    { label: 'Open Quick History', accelerator: quickHistoryShortcut, click: () => showWindow(true) },
     { label: 'Capture Window', accelerator: 'CommandOrControl+Shift+3', click: captureWindow },
     { label: 'Capture Region', accelerator: 'CommandOrControl+Shift+4', click: captureRegion },
     { label: 'Capture All Screens', accelerator: 'CommandOrControl+Shift+5', click: captureScreen },
@@ -120,12 +125,13 @@ async function copyRecent(index) {
 }
 
 function registerShortcuts() {
-  globalShortcut.register('CommandOrControl+Shift+V', () => showWindow(true));
+  quickHistoryRegistered = globalShortcut.register(quickHistoryShortcut, () => showWindow(true));
+  if (isWindows) globalShortcut.register('Control+Shift+V', () => showWindow(true));
   globalShortcut.register('CommandOrControl+Shift+3', captureWindow);
   globalShortcut.register('CommandOrControl+Shift+4', captureRegion);
   globalShortcut.register('CommandOrControl+Shift+5', captureScreen);
   for (let index = 0; index < 5; index++) {
-    globalShortcut.register(`CommandOrControl+${index + 1}`, () => void copyRecent(index));
+    if (!isWindows) globalShortcut.register(`CommandOrControl+${index + 1}`, () => void copyRecent(index));
     globalShortcut.register(`Control+Alt+${index + 1}`, () => void copyRecent(index));
   }
 }
@@ -199,7 +205,7 @@ async function captureWindow() {
     windowPicker = new BrowserWindow({
       width: 820, height: 620, minWidth: 560, minHeight: 420,
       title: 'Choose a window', backgroundColor: nativeTheme.shouldUseDarkColors ? '#10151b' : '#f6f5f1',
-      titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 18, y: 18 }, alwaysOnTop: true,
+      ...(isWindows ? {} : { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 18, y: 18 } }), alwaysOnTop: true,
       webPreferences: { preload: path.join(__dirname, 'window-picker-preload.js'), contextIsolation: true, sandbox: true },
     });
     windowPicker.on('closed', () => {
@@ -239,7 +245,7 @@ async function captureRegion() {
       webPreferences: { preload: path.join(__dirname, 'overlay-preload.js'), contextIsolation: true, sandbox: true },
     });
     overlay.capturePayload = { image: source.thumbnail, display };
-    overlay.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    if (!isWindows) overlay.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
     await overlay.loadFile(path.join(__dirname, 'overlay.html'));
     overlay.webContents.send('capture:trigger');
     overlayWindows.push(overlay);
@@ -253,6 +259,7 @@ function closeOverlays() {
 }
 
 function registerIpc() {
+  ipcMain.handle('shortcut:status', () => ({ quickHistoryRegistered, shortcut: quickHistoryShortcut }));
   ipcMain.handle('history:list', () => store.list());
   ipcMain.handle('history:add-text', (_event, text) => { const item = store.addText(text, 'manual'); broadcast(); return item; });
   ipcMain.handle('history:copy', (_event, id) => copyItem(id));
@@ -329,10 +336,11 @@ function registerIpc() {
 }
 
 function installMenu() {
+  if (isWindows) return Menu.setApplicationMenu(null);
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { role: 'appMenu', submenu: [{ role: 'about' }, { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' }] },
     { label: 'Clip', submenu: [
-      { label: 'Open Quick History', accelerator: 'CommandOrControl+Shift+V', click: () => showWindow(true) },
+      { label: 'Open Quick History', accelerator: quickHistoryShortcut, click: () => showWindow(true) },
       { type: 'separator' },
       { label: 'Capture Window', accelerator: 'CommandOrControl+Shift+3', click: captureWindow },
       { label: 'Capture Region', accelerator: 'CommandOrControl+Shift+4', click: captureRegion },

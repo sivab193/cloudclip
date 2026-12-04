@@ -36,7 +36,7 @@ export default function About() {
 
         <View style={styles.section}>
           <Text style={styles.heading}>What comes next</Text>
-          <Text style={styles.body}>iOS, Android, macOS, Windows and Linux apps, encrypted file transfer, a CloudClip keyboard, and a self-hosted edition are planned—not available yet.</Text>
+          <Text style={styles.body}>The macOS and Windows desktop apps keep clipboard history and screen captures local. Android is available through GitHub Releases. iOS and Linux apps, encrypted file transfer, a CloudClip keyboard, and a self-hosted edition are planned.</Text>
         </View>
 
         <View style={styles.actions}>
