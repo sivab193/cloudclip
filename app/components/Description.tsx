@@ -27,8 +27,12 @@ export default function Description({ openLoginInitially = false }: { openLoginI
   const [downloads, setDownloads] = useState<ReleaseDownloads | null>(null);
 
   useEffect(() => {
-    fetch('/api/releases/latest').then(response => response.ok ? response.json() : null)
-      .then((result: ReleaseDownloads | null) => { if (result) setDownloads(result); }).catch(() => {});
+    fetch('https://api.github.com/repos/sivab193/cloudclip/releases/latest').then(response => response.ok ? response.json() : null)
+      .then((result: { html_url: string; assets: Array<{ name: string; browser_download_url: string }> } | null) => {
+        if (!result) return;
+        const asset = (pattern: RegExp) => result.assets.find(({ name }) => pattern.test(name))?.browser_download_url || null;
+        setDownloads({ release: result.html_url, macos: asset(/\.dmg$/i), windows: asset(/^CloudClip Setup .*\.exe$/i), android: asset(/\.apk$/i) });
+      }).catch(() => {});
   }, []);
 
   const platforms = [
