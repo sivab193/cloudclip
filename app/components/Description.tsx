@@ -31,7 +31,7 @@ export default function Description({ openLoginInitially = false }: { openLoginI
       .then((result: { html_url: string; assets: Array<{ name: string; browser_download_url: string }> } | null) => {
         if (!result) return;
         const asset = (pattern: RegExp) => result.assets.find(({ name }) => pattern.test(name))?.browser_download_url || null;
-        setDownloads({ release: result.html_url, macos: asset(/\.dmg$/i), windows: asset(/^CloudClip Setup .*\.exe$/i), android: asset(/\.apk$/i) });
+        setDownloads({ release: result.html_url, macos: asset(/\.dmg$/i), windows: asset(/\.exe$/i), android: asset(/\.apk$/i) });
       }).catch(() => {});
   }, []);
 
