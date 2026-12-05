@@ -82,6 +82,7 @@ jobs:
         working-directory: app
     env:
       EXPO_PUBLIC_LOCAL_ONLY: 'true'
+      NODE_ENV: production
       ANDROID_KEYSTORE_PASSWORD: ${{ secrets.LAN_ANDROID_KEYSTORE_PASSWORD }}
       ANDROID_KEY_PASSWORD: ${{ secrets.LAN_ANDROID_KEY_PASSWORD }}
       ANDROID_KEY_ALIAS: ${{ secrets.LAN_ANDROID_KEY_ALIAS }}
