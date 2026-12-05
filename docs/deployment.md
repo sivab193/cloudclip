@@ -2,7 +2,7 @@
 
 ## Cloudflare web build
 
-The `cloudclip-web` Worker is connected to this repository. Both Production and Previews Base build settings must use `app` as the root directory and `npm run build:web` as the build command. Production deploys with `npx wrangler deploy`; preview builds use Cloudflare's preview command. The preview settings were corrected on 2026-12-05 after PR builds attempted `npm run build` from the repository root.
+The `cloudclip-web` Worker is connected to this repository. Production, Previews Base, and any already-created Preview must use `app` as the root directory and `npm run build:web` as the build command. Production deploys with `npx wrangler deploy`; preview builds use Cloudflare's preview command. Existing Previews retain a copy of their build settings when Previews Base changes, so update their settings too. The PR Preview settings were corrected on 2026-12-05 after builds attempted `npm run build` from the repository root.
 
 Expo statically renders the web routes during the build without needing Firebase credentials. Browser sign-in still requires the real `EXPO_PUBLIC_FIREBASE_*` public configuration in the Cloudflare build variables before a production deployment. A successful static export alone does not establish that authentication works in the deployed browser.
 
