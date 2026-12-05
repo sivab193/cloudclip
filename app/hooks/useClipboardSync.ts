@@ -143,7 +143,7 @@ export default function useClipboardSync(showAlert: (message: string) => void) {
   }, [uid, encryptionReady, deviceId, capture, invalidate, localMode]);
 
   useEffect(() => {
-    if (!localMode || !localConfig || !deviceId) return;
+    if (!localMode || !localConfig) return;
     let active = true;
     const sync = async () => {
       if (!active || !foreground()) return;

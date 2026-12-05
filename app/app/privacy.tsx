@@ -8,8 +8,9 @@ import Reveal from '@/components/Reveal';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useTheme } from '@/hooks/useTheme';
 import SiteFooter from '@/components/SiteFooter';
+import { localOnly } from '@/config/buildMode';
 
-const UPDATED = 'October 17, 2026';
+const UPDATED = localOnly ? 'December 5, 2026' : 'October 17, 2026';
 
 export default function PrivacyPolicy() {
   const styles = useThemedStyles(makeStyles);
@@ -22,6 +23,17 @@ export default function PrivacyPolicy() {
         <Reveal>
         <View style={styles.hero}><View style={styles.icon}><Ionicons name="shield-checkmark-outline" size={25} color={t.primary} /></View><Text style={styles.kicker}>YOUR DATA, YOURS</Text><Text style={styles.title}>Privacy without{ '\n' }the fine-print fog.</Text><Text style={styles.meta}>Last updated {UPDATED}</Text></View>
         <View style={styles.document}>
+
+        {localOnly ? <>
+        <Text style={styles.heading}>Local network connection</Text>
+        <Text style={styles.body}>This Android build connects directly to the CloudClip desktop app on a Mac or Windows PC using the server address and pairing token you enter. Both devices must be able to reach each other on the same local network. This build does not sign in to a CloudClip account or send clips to the CloudClip cloud API.</Text>
+        <Text style={styles.heading}>What is stored</Text>
+        <Text style={styles.body}>The desktop app stores clipboard history on the computer. The Android app stores the server address, pairing token, and connection preferences on your phone. The local server sends text clips over the local network using HTTP and a pairing token. This connection is not end-to-end encrypted; use a trusted private network and avoid sensitive text.</Text>
+        <Text style={styles.heading}>Clipboard access and deletion</Text>
+        <Text style={styles.body}>You can paste and save text manually. This LAN build does not read the clipboard in the background. Delete individual clips or clear the history in the app or desktop app. Stop the local server in the desktop app to end access; clear this app's data to remove the saved pairing details from your phone.</Text>
+        <Text style={styles.heading}>Contact</Text>
+        <Text style={styles.body}>Questions or requests: sivaganesh1903@gmail.com</Text>
+        </> : <>
 
         <Text style={styles.heading}>What CloudClip does</Text>
         <Text style={styles.body}>
@@ -95,6 +107,7 @@ export default function PrivacyPolicy() {
         <Text style={styles.body}>
           Questions or requests: sivaganesh1903@gmail.com
         </Text>
+        </>}
         </View>
         </Reveal>
         <SiteFooter contained />

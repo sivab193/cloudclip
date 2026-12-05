@@ -8,6 +8,7 @@ import { setThemePreference, useTheme, useThemeName, useThemedStyles } from '@/h
 import Ionicons from '@expo/vector-icons/Ionicons';
 import RegionPicker from './RegionPicker';
 import { deploymentMode } from '@/config/regions';
+import { localOnly } from '@/config/buildMode';
 
 const subscribe = () => () => {};
 const clientSnapshot = () => true;
@@ -56,13 +57,14 @@ const Header = () => {
         </View>
       ) : null}
       <View style={[styles.navActions, compact && styles.navActionsCompact]}>
+        {localOnly && compact ? <TouchableOpacity accessibilityRole="link" accessibilityLabel="Privacy and local network data" onPress={() => router.push('/privacy')} style={styles.themeButton}><Ionicons name="shield-checkmark-outline" size={19} color={t.text} /></TouchableOpacity> : null}
         {!compact ? <TouchableOpacity accessibilityRole="link" onPress={() => router.push('/about')}>
           <Text style={styles.privacyLink}>About</Text>
         </TouchableOpacity> : null}
         {!compact ? <TouchableOpacity accessibilityRole="link" onPress={() => router.push('/privacy')}>
           <Text style={styles.privacyLink}>Privacy</Text>
         </TouchableOpacity> : null}
-        {deploymentMode === 'regional' ? (
+        {!localOnly && deploymentMode === 'regional' ? (
           <TouchableOpacity accessibilityRole="button" accessibilityLabel="Change data region" onPress={() => setRegionVisible(true)} style={styles.themeButton}>
             <Ionicons name="globe-outline" size={19} color={t.text} />
             {!compact ? <Text style={styles.themeLabel}>Region</Text> : null}
@@ -72,7 +74,7 @@ const Header = () => {
           <Ionicons name={themeName === 'dark' ? 'sunny-outline' : 'moon-outline'} size={19} color={t.text} />
           {!compact ? <Text style={styles.themeLabel}>{themeName === 'dark' ? 'Light' : 'Dark'}</Text> : null}
         </TouchableOpacity>
-      {!user ? (
+      {!localOnly && !user ? (
         <TouchableOpacity accessibilityRole="button" accessibilityLabel="Log in or sign up" style={[styles.loginButton, compact && styles.loginButtonCompact]} onPress={openModal}>
           <Text style={styles.loginButtonText}>{compact ? 'Log in' : 'Log in / Sign up'}</Text>
           {!tiny && <Ionicons name="arrow-forward" size={16} color={t.onPrimary} />}

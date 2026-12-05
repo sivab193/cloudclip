@@ -19,6 +19,7 @@ import SiteFooter from '@/components/SiteFooter';
 import GatewayRegionRedirect from '@/components/GatewayRegionRedirect';
 import { useLocalSearchParams } from 'expo-router';
 import { getLocalServerConfig, setLocalServerConfig, testLocalServer } from '@/service/localSyncService';
+import { localOnly } from '@/config/buildMode';
 
 export default function Homepage() {
  const { login } = useLocalSearchParams<{ login?: string }>();
@@ -63,10 +64,11 @@ export default function Homepage() {
  const connectLocal = async () => {
   setLocalBusy(true);
   try {
-   const config = await setLocalServerConfig({ enabled: true, url: localUrl, token: localToken });
-   await testLocalServer(config); setLocalConfigured(true);
+   const config = { enabled: true, url: localUrl.trim().replace(/\/+$/, ''), token: localToken.trim() };
+   await testLocalServer(config);
+   await setLocalServerConfig(config); setLocalConfigured(true);
    showAlert('Connected. Reopen CloudClip once to start local sync.');
-  } catch (error) { showAlert(error instanceof Error ? error.message : 'Could not reach the Mac'); }
+  } catch (error) { showAlert(error instanceof Error ? error.message : 'Could not reach the desktop'); }
   finally { setLocalBusy(false); }
  };
  const handlePaste = async () => {
@@ -91,7 +93,7 @@ export default function Homepage() {
  };
 	return (
 		<>
-			<GatewayRegionRedirect />
+			{!localOnly && <GatewayRegionRedirect />}
 			<Alert message={alertMessage} visible={alertVisible} />
 			<Confirmation
 				message="Delete all clipboard entries?"
@@ -122,11 +124,12 @@ export default function Homepage() {
 					<AmbientBackdrop />
 					<Header />
 					<ThemedView style={styles.centerContainer}>
-						{!user && !localConfigured ? (
-							<View><Description openLoginInitially={login === '1'} /><ThemedView style={styles.localSetup}><ThemedText style={styles.cardTitle}>Connect directly to your Mac</ThemedText><Text style={styles.localHint}>Start the local server in CloudClip for macOS, then enter its address and pairing token here. No cloud account is required.</Text><TextInput autoCapitalize="none" autoCorrect={false} keyboardType="url" placeholder="http://192.168.1.20:8765" placeholderTextColor={t.placeholder} style={styles.localInput} value={localUrl} onChangeText={setLocalUrl} /><TextInput autoCapitalize="none" autoCorrect={false} secureTextEntry placeholder="Pairing token" placeholderTextColor={t.placeholder} style={styles.localInput} value={localToken} onChangeText={setLocalToken} /><TouchableOpacity disabled={localBusy || !localUrl.trim() || !localToken.trim()} style={[styles.saveButton, { alignSelf: 'flex-start', opacity: localUrl.trim() && localToken.trim() ? 1 : .5 }]} onPress={connectLocal}>{localBusy ? <ActivityIndicator color={t.onPrimary} /> : <Text style={styles.saveButtonText}>Connect locally</Text>}</TouchableOpacity></ThemedView></View>
+						{(localOnly || !user) && !localConfigured ? (
+							<View>{!localOnly && <Description openLoginInitially={login === '1'} />}<ThemedView style={styles.localSetup}><ThemedText style={styles.cardTitle}>Connect to CloudClip on your Mac or Windows PC</ThemedText><Text style={styles.localHint}>Start Local network sync in the desktop app. Keep both devices on the same Wi-Fi, then enter the server URL and pairing token shown there. Your clips stay on that computer.</Text><TextInput autoCapitalize="none" autoCorrect={false} keyboardType="url" placeholder="http://192.168.1.20:8765" placeholderTextColor={t.placeholder} style={styles.localInput} value={localUrl} onChangeText={setLocalUrl} /><TextInput autoCapitalize="none" autoCorrect={false} secureTextEntry placeholder="Pairing token" placeholderTextColor={t.placeholder} style={styles.localInput} value={localToken} onChangeText={setLocalToken} /><TouchableOpacity disabled={localBusy || !localUrl.trim() || !localToken.trim()} style={[styles.saveButton, { alignSelf: 'flex-start', opacity: localUrl.trim() && localToken.trim() ? 1 : .5 }]} onPress={connectLocal}>{localBusy ? <ActivityIndicator color={t.onPrimary} /> : <Text style={styles.saveButtonText}>Connect locally</Text>}</TouchableOpacity></ThemedView></View>
 						) : (
 							<Reveal>
 							<View style={styles.workspace}>
+							{localOnly && <ThemedView style={styles.localSetup}><ThemedText style={styles.cardTitle}>Desktop connection</ThemedText><Text style={styles.localHint}>To change computers or reconnect, enter the server URL and pairing token shown in CloudClip for macOS or Windows.</Text><TextInput autoCapitalize="none" autoCorrect={false} keyboardType="url" placeholder="http://192.168.1.20:8765" placeholderTextColor={t.placeholder} style={styles.localInput} value={localUrl} onChangeText={setLocalUrl} /><TextInput autoCapitalize="none" autoCorrect={false} secureTextEntry placeholder="Pairing token" placeholderTextColor={t.placeholder} style={styles.localInput} value={localToken} onChangeText={setLocalToken} /><TouchableOpacity disabled={localBusy || !localUrl.trim() || !localToken.trim()} style={[styles.saveButton, { alignSelf: 'flex-start', opacity: localUrl.trim() && localToken.trim() ? 1 : .5 }]} onPress={connectLocal}>{localBusy ? <ActivityIndicator color={t.onPrimary} /> : <Text style={styles.saveButtonText}>Save & test connection</Text>}</TouchableOpacity></ThemedView>}
 								<View style={styles.workspaceHero}>
 									<ThemedText style={styles.workspaceTitle}>Your clipboard.</ThemedText>
 									<ThemedText style={styles.workspaceSubtitle}>A place for the text you want to keep close.</ThemedText>
@@ -154,7 +157,7 @@ export default function Homepage() {
 										</View>
 									</View>
 										<View style={styles.latestBody}><ScrollView nestedScrollEnabled><Text style={[styles.latestText, !latestText && styles.latestPlaceholder]}>{latestText || 'Your most recent clip will appear here.'}</Text></ScrollView></View>
-									<View style={styles.latestFooter}><View style={styles.securityTag}><Ionicons name="lock-closed" size={12} color={t.accent} /><Text style={styles.securityText}>Private & encrypted</Text></View><Text style={styles.characterCount}>{latestText?.length ?? 0} chars</Text></View>
+										<View style={styles.latestFooter}><View style={styles.securityTag}><Ionicons name={localOnly ? 'wifi-outline' : 'lock-closed'} size={12} color={t.accent} /><Text style={styles.securityText}>{localOnly ? 'Local network' : 'Private & encrypted'}</Text></View><Text style={styles.characterCount}>{latestText?.length ?? 0} chars</Text></View>
 								</ThemedView>
 								</View>
 								<ThemedView style={[styles.container, styles.libraryCard]}>
@@ -170,7 +173,7 @@ export default function Homepage() {
 							</Reveal>
 						)}
 					</ThemedView>
-					{!user && <SiteFooter />}
+					{!localOnly && !user && <SiteFooter />}
 				</SafeAreaView>
 			</ScrollView>
 		</>
@@ -192,7 +195,7 @@ const makeStyles = (t: ThemeTokens) => StyleSheet.create({
 		color: t.text,
 	},
 	safeArea: {
-		flex: 1,
+		flexGrow: 1,
 		backgroundColor: t.background,
 		paddingTop: Platform.OS === 'web' ? 0 : 30,
 		position: 'relative',

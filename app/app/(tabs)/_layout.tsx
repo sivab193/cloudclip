@@ -5,6 +5,7 @@ import { useTheme } from '@/hooks/useTheme';
 import { Platform, useWindowDimensions } from 'react-native';
 import { useAuth } from '@/auth/AuthContext';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { localOnly } from '@/config/buildMode';
 
 export default function TabLayout() {
   const t = useTheme();
@@ -22,7 +23,7 @@ export default function TabLayout() {
         tabBarItemStyle: { paddingVertical: 7, borderRadius: 16 },
         tabBarInactiveTintColor: t.tabIconDefault,
         tabBarStyle: {
-          display: user ? 'flex' : 'none',
+          display: user && !localOnly ? 'flex' : 'none',
           position: floating ? 'absolute' : 'relative',
           backgroundColor: t.glass,
           height: floating ? 68 : 64 + (Platform.OS === 'web' ? 0 : insets.bottom),
@@ -57,6 +58,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="sharedLinks"
         options={{
+          href: localOnly ? null : undefined,
           title: 'Shared',
           tabBarIcon: ({ color, focused }) => (
             <TabBarIcon name={focused ? 'share-social' : 'share-social-outline'} color={color} />
@@ -66,6 +68,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="sites"
         options={{
+          href: localOnly ? null : undefined,
           title: 'Sites',
           tabBarIcon: ({ color, focused }) => (
             <TabBarIcon name={focused ? 'globe' : 'globe-outline'} color={color} />
@@ -75,6 +78,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="account"
         options={{
+          href: localOnly ? null : undefined,
           title: 'Account',
           tabBarIcon: ({ color, focused }) => (
             <TabBarIcon name={focused ? 'person-circle' : 'person-circle-outline'} color={color} />

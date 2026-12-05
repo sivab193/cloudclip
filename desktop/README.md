@@ -12,6 +12,7 @@ CloudClip for macOS and Windows is a local-first clipboard history and screen ca
 - Copy any of the five most recent items from anywhere (`⌃⌥1` through `⌃⌥5`)
 - Search, copy, pin, reveal in Finder, delete, and retention controls
 - Optional launch at login
+- Optional Android text sync over the local network, using a pairing token
 - Explicit text handoff to the existing encrypted CloudClip web app
 
 “Send to CloudClip” is deliberately manual: it copies the selected text and opens the signed-in web app. The user pastes and saves it there. The desktop app never uploads clipboard history in the background. Image sync is not represented as supported because the CloudClip API is text-only today.
@@ -56,4 +57,8 @@ Artifacts are written to `desktop/dist/`. Local unsigned builds may require Cont
 ## Local data
 
 Development data is stored under Electron's `CloudClip` user-data directory. Production data uses the packaged app's corresponding `Application Support` directory. `history.json` and capture PNGs are created with user-only file permissions. Clearing history removes both metadata and locally stored capture files.
+
+## Android LAN connection
+
+Open **Local network sync** in the desktop app, start the server, and enter its displayed URL and pairing token in the [Android LAN APK](../docs/ANDROID-LAN-APK.md). The server runs on macOS and Windows while the desktop app stays open. Android syncs text clips only; screen captures remain on the computer. The connection uses HTTP with a bearer token, so pair only on a trusted private network.
 

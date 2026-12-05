@@ -6,6 +6,7 @@ import SiteFooter from '@/components/SiteFooter';
 import AmbientBackdrop from '@/components/AmbientBackdrop';
 import { ThemeTokens } from '@/constants/Colors';
 import { useThemedStyles } from '@/hooks/useTheme';
+import { localOnly } from '@/config/buildMode';
 
 export default function About() {
   const styles = useThemedStyles(makeStyles);
@@ -17,7 +18,12 @@ export default function About() {
     <ScrollView contentContainerStyle={styles.content}>
       <View style={styles.article}>
         <Text accessibilityRole="header" style={styles.title}>About CloudClip</Text>
-        <Text style={styles.lead}>A quieter way to move useful text between devices and people.</Text>
+        <Text style={styles.lead}>{localOnly ? 'Keep text close across your phone and desktop on the same network.' : 'A quieter way to move useful text between devices and people.'}</Text>
+
+        {localOnly ? <>
+        <View style={styles.section}><Text style={styles.heading}>Connect to your computer</Text><Text style={styles.body}>Open CloudClip for macOS or Windows, start Local network sync, and enter the server URL and pairing token in this Android app. Your phone and computer must be able to reach each other on the same Wi-Fi network.</Text></View>
+        <View style={styles.section}><Text style={styles.heading}>Your local history</Text><Text style={styles.body}>Save, copy, and remove text clips from either device. The desktop app stores the history on your computer. The local connection uses HTTP with a pairing token, so use a trusted private network.</Text></View>
+        </> : <>
 
         <View style={styles.section}>
           <Text style={styles.heading}>Why it exists</Text>
@@ -38,9 +44,10 @@ export default function About() {
           <Text style={styles.heading}>What comes next</Text>
           <Text style={styles.body}>The macOS and Windows desktop apps keep clipboard history and screen captures local. Android is available through GitHub Releases. iOS and Linux apps, encrypted file transfer, a CloudClip keyboard, and a self-hosted edition are planned.</Text>
         </View>
+        </>}
 
         <View style={styles.actions}>
-          <Pressable accessibilityRole="link" onPress={() => router.push('/share')} style={styles.action}><Text style={styles.actionText}>Share text now</Text></Pressable>
+          {!localOnly && <Pressable accessibilityRole="link" onPress={() => router.push('/share')} style={styles.action}><Text style={styles.actionText}>Share text now</Text></Pressable>}
           <Pressable accessibilityRole="link" onPress={() => router.push('/privacy')} style={styles.secondary}><Text style={styles.secondaryText}>Read our privacy approach</Text></Pressable>
         </View>
       </View>
