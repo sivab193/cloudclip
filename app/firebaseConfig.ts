@@ -5,9 +5,15 @@ import { Platform } from 'react-native';
 // Metro resolves at build time; the web type declarations don't include it.
 import { getReactNativePersistence } from 'firebase/auth';
 import ReactNativeAsyncStorage from '@react-native-async-storage/async-storage';
+import { localOnly } from './config/buildMode';
 
+// Expo evaluates route modules while rendering static web pages. That render
+// cannot sign in, and must not depend on deployment-only Firebase variables.
+// The browser still receives its configured key and will fail visibly if the
+// deployment omitted it rather than silently using a dummy Firebase project.
+const staticWebRender = Platform.OS === 'web' && typeof window === 'undefined';
 const firebaseConfig = {
-    apiKey: process.env.EXPO_PUBLIC_FIREBASE_API_KEY,
+    apiKey: process.env.EXPO_PUBLIC_FIREBASE_API_KEY || (staticWebRender || localOnly ? 'local-render-only' : undefined),
     authDomain: process.env.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN,
     databaseURL: process.env.EXPO_PUBLIC_FIREBASE_DATABASE_URL,
     projectId: process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID,

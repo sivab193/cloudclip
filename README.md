@@ -68,14 +68,7 @@ npm run build:web
 
 ## Build an installable Android APK
 
-The `preview` EAS profile produces an internally distributed APK connected to the US region. Firebase public configuration is read from the EAS `preview` environment.
-
-```sh
-cd app
-eas build --platform android --profile preview
-```
-
-When the build finishes, EAS provides an install link that can be shared directly with testers. The `production` profile creates an Android App Bundle (`.aab`) for Google Play instead of an APK.
+The GitHub Release workflow builds and attaches a signed LAN APK alongside the desktop installers. See [Android LAN APK](docs/ANDROID-LAN-APK.md) for signing setup and local build instructions. The Google Play build is a separate Android App Bundle (`.aab`); see the [store submission checklist](docs/store-submission.md).
 
 ## Run the desktop app locally
 

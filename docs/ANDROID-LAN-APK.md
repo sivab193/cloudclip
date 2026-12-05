@@ -4,15 +4,20 @@ This build pairs directly with CloudClip Desktop on macOS or Windows. Clipboard 
 
 ## Build
 
-From `app/`, install dependencies with `npm ci`, install Android SDK and JDK 17, then build the `lan` profile on your computer:
+Publishing a GitHub Release runs the Android job in `.github/workflows/release.yml` alongside the Windows and macOS jobs. It builds the LAN APK on the GitHub runner with Expo prebuild and Gradle, then attaches `CloudClip-LAN-android.apk` to that release. No Expo account or token is needed for this workflow.
+
+The repository Actions secrets are configured: `LAN_ANDROID_KEYSTORE_BASE64` (base64 of a JKS signing keystore), `LAN_ANDROID_KEYSTORE_PASSWORD`, `LAN_ANDROID_KEY_ALIAS`, and `LAN_ANDROID_KEY_PASSWORD`. Keep the keystore and passwords backed up securely. All LAN APK releases use the same signing key and a version code based on the workflow run number so they can update an installed LAN app.
+
+For a local build, install dependencies with `npm ci`, Android SDK and JDK 17, then run Expo prebuild and Gradle from `app/` with the same signing environment variables:
 
 ```sh
-JAVA_HOME=/path/to/jdk17 eas build --platform android --profile lan --local --output ./CloudClip-LAN.apk
+EXPO_PUBLIC_LOCAL_ONLY=true npx expo prebuild --platform android --no-install --clean
+ANDROID_BUILD_NUMBER=1 node scripts/configure-lan-signing.mjs
+ANDROID_KEYSTORE_FILE=../../lan-release.jks ANDROID_KEYSTORE_PASSWORD=... ANDROID_KEY_ALIAS=... ANDROID_KEY_PASSWORD=... \
+  ./android/gradlew -p android :app:assembleRelease
 ```
 
-If the system drive is short on space, set `EAS_LOCAL_BUILD_WORKINGDIR` and `TMPDIR` to folders **outside the repository** on a drive with several gigabytes free before running the build.
-
-The profile generates an installable APK. Its Android package is `com.cloudclip`, so uninstall an existing CloudClip Android install first if it uses a different signing key. EAS retrieves the project's existing Android signing credential and preview Firebase public configuration during setup, but the LAN app does not require a CloudClip cloud backend for clipboard sync. The APK permits cleartext HTTP for the desktop LAN connection. Do not use this build on untrusted Wi-Fi.
+The APK is at `app/android/app/build/outputs/apk/release/app-release.apk`. Its Android package is `com.cloudclip`, so uninstall an existing CloudClip Android install first if it uses a different signing key. The LAN app does not require a CloudClip cloud backend for clipboard sync. The APK permits cleartext HTTP for the desktop LAN connection. Do not use this build on untrusted Wi-Fi.
 
 ## Connect
 
