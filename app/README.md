@@ -10,7 +10,7 @@ npm start
 
 Configure `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_WEB_URL` and the Firebase web-app values in `.env.example`. Public Expo variables are included in the client bundle; never put server credentials there.
 
-Use Expo Go for local development, the EAS `preview` profile for an installable test APK, and `production` for a signed Play AAB. A custom development-client profile is intentionally absent because this app does not install `expo-dev-client`.
+The official Android download is one signed universal [CloudClip APK](https://github.com/sivab193/cloudclip/releases/latest/download/CloudClip-LAN-android.apk) with the keyboard included. Use Expo Go for JavaScript development and the native Android project for keyboard development. EAS profiles are for internal development and the historical store submission configuration. A custom development-client profile is intentionally absent because this app does not install `expo-dev-client`.
 
 `hooks/useClipboardSync.ts` coordinates foreground sync. `service/apiService.ts` owns REST requests and timeouts. `service/socketService.ts` owns notifications. `service/keyService.ts` owns account-scoped encryption keys. Native keys use SecureStore; web keys use sessionStorage.
 

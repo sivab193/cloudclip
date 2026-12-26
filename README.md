@@ -83,7 +83,7 @@ npm run build:web
 
 ## Build an installable Android APK
 
-The GitHub Release workflow builds and attaches a signed LAN APK alongside the desktop installers. See [Android LAN APK](docs/ANDROID-LAN-APK.md) for signing setup and local build instructions. The Google Play build is a separate Android App Bundle (`.aab`); see the [store submission checklist](docs/store-submission.md).
+CloudClip for Android is distributed as one signed universal APK with the system keyboard included. [Download the latest Android app](https://github.com/sivab193/cloudclip/releases/latest/download/CloudClip-LAN-android.apk). The GitHub Release workflow builds it alongside the desktop installers for a new versioned release. See [Android release APK](docs/ANDROID-LAN-APK.md) for signing and build instructions.
 
 ## Run the desktop app locally
 

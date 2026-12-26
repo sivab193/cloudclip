@@ -1,12 +1,10 @@
 name: Build Release Apps
 
 on:
-  release:
-    types: [published]
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing GitHub Release tag (use main for APK-only builds)
+        description: New draft GitHub Release tag (use main for APK-only builds)
         required: true
         type: string
       apk_only:
@@ -19,7 +17,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: release-${{ github.event.release.tag_name || inputs.tag }}
+  group: release-${{ inputs.tag }}
   cancel-in-progress: false
 
 jobs:
@@ -33,7 +31,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ github.event.release.tag_name || inputs.tag }}
+          ref: ${{ inputs.tag }}
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 22
@@ -46,13 +44,13 @@ jobs:
       - name: Attach Windows builds to the release
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          RELEASE_TAG: ${{ inputs.tag }}
         shell: pwsh
         run: |
           $assets = @(Get-ChildItem dist -File | Where-Object { $_.Name -like 'CloudClip Setup *.exe' -or $_.Name -like 'CloudClip-*-win.zip' })
           if ($assets.Count -ne 2) { throw "Expected Windows installer and ZIP; found $($assets.Count) assets." }
           foreach ($asset in $assets) {
-            gh release upload $env:RELEASE_TAG $asset.FullName --clobber
+            gh release upload $env:RELEASE_TAG $asset.FullName
             if ($LASTEXITCODE -ne 0) { throw "Failed to upload $($asset.Name)" }
           }
 
@@ -66,7 +64,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ github.event.release.tag_name || inputs.tag }}
+          ref: ${{ inputs.tag }}
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 22
@@ -79,8 +77,8 @@ jobs:
       - name: Attach macOS builds to the release
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
-        run: gh release upload "$RELEASE_TAG" dist/CloudClip-*-arm64.dmg dist/CloudClip-*-arm64-mac.zip --clobber
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: gh release upload "$RELEASE_TAG" dist/CloudClip-*-arm64.dmg dist/CloudClip-*-arm64-mac.zip
 
   android:
     runs-on: ubuntu-latest
@@ -99,7 +97,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ inputs.apk_only && github.sha || github.event.release.tag_name || inputs.tag }}
+          ref: ${{ inputs.apk_only && github.sha || inputs.tag }}
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 22
@@ -134,8 +132,8 @@ jobs:
         if: ${{ !inputs.apk_only }}
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
-        run: gh release upload "$RELEASE_TAG" CloudClip-LAN-android.apk --clobber
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: gh release upload "$RELEASE_TAG" CloudClip-LAN-android.apk
       - name: Upload signed test APK
         if: ${{ inputs.apk_only }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

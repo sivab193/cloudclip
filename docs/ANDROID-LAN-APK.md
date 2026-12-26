@@ -1,10 +1,12 @@
-# Android LAN APK
+# CloudClip Android release APK
 
-This build pairs directly with CloudClip Desktop on macOS or Windows. Clipboard text is kept in the desktop app's local history. The phone and computer must be on a network where they can reach each other. No CloudClip cloud API, Play Console, or Play service-account key is needed.
+The official Android app includes CloudClip Keyboard and encrypted file transfer in a single universal APK. It pairs directly with CloudClip Desktop on macOS or Windows. Clipboard text is kept in the desktop app's local history. The phone and computer must be on a network where they can reach each other. No CloudClip cloud API, Play Console, or Play service-account key is needed.
 
 ## Build
 
-Publishing a GitHub Release runs the Android job in `.github/workflows/release.yml` alongside the Windows and macOS jobs. It builds the LAN APK on the GitHub runner with Expo prebuild and Gradle, then attaches `CloudClip-LAN-android.apk` to that release. No Expo account or token is needed for this workflow.
+For each release, bump the app and desktop versions, push the commit and a new version tag, and create a draft GitHub Release for that tag. Dispatch `Build Release Apps` with that tag and `apk_only=false`. The workflow builds one signed universal APK alongside the Windows and macOS installers and attaches `CloudClip-LAN-android.apk` to the draft. Install and verify that APK before publishing the draft as the latest release. The workflow refuses to overwrite an existing asset. No Expo account or token is needed.
+
+[Download the latest Android app](https://github.com/sivab193/cloudclip/releases/latest/download/CloudClip-LAN-android.apk).
 
 The repository Actions secrets are configured: `LAN_ANDROID_KEYSTORE_BASE64` (base64 of a JKS signing keystore), `LAN_ANDROID_KEYSTORE_PASSWORD`, `LAN_ANDROID_KEY_ALIAS`, and `LAN_ANDROID_KEY_PASSWORD`. Keep the keystore and passwords backed up securely. All LAN APK releases use the same signing key and a version code based on the workflow run number so they can update an installed LAN app.
 
