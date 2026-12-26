@@ -109,9 +109,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - run: npm ci
+      - run: npm ci --include=dev
       - run: npm run typecheck
       - run: npm test -- --runInBand
+        env:
+          NODE_ENV: test
       - name: Generate Android project
         run: npx expo prebuild --platform android --no-install --clean
       - name: Restore LAN signing key
