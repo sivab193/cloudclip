@@ -62,6 +62,8 @@ Development data is stored under Electron's `CloudClip` user-data directory. Pro
 
 Open **Local network sync** in the desktop app, start the server, and enter its displayed URL and pairing token in the [Android LAN APK](../docs/ANDROID-LAN-APK.md). The server runs on macOS and Windows while the desktop app stays open. Android syncs text clips only; screen captures remain on the computer. The connection uses HTTP with a bearer token, so pair only on a trusted private network.
 
+The included Android CloudClip Keyboard shows recent shared history automatically in a suggestion row while typing, with a full history grid and scrolling strip. New and deleted desktop clips appear in the keyboard's next 15-second refresh. A clip can be pasted into the current app with one tap. The Android keyboard never uploads typed text; use the hide control to disable previews.
+
 
 ## Linux development preview
 

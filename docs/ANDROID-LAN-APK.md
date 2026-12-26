@@ -28,6 +28,15 @@ The APK is at `app/android/app/build/outputs/apk/release/app-release.apk`. Its A
 3. Install and open the APK on Android. Enter the **Server URL** and **Pairing token** shown by the desktop app, then select **Connect locally**.
 4. Reopen Android CloudClip once after pairing. The history screen can save, copy, and delete desktop clips. The **Desktop connection** card lets you change computers later.
 
+## Use CloudClip Keyboard
+
+1. In the Android app, tap **Enable keyboard**, enable CloudClip Keyboard in Android Settings, then tap **Select keyboard** in CloudClip.
+2. Open a compatible text field. The suggestion row offers up to three recent shared clips and locally ranks prefix matches as you type. Tap a suggestion to paste the full clip.
+3. Tap **Clips** to open the full grid, hold **Clips** to browse the scrolling strip, or use the refresh button in either history view. History refreshes automatically every 15 seconds while shown.
+4. Tap **×** (or **Hide** in the grid) to disable automatic suggestions. Tap **Clipboard** to re-enable them. Password, private and locked-device fields suppress history; the keyboard does not store or sync typed text. Hold Space to switch back to another keyboard.
+
+The keyboard includes a full QWERTY layout, number row with alternate symbols, accented-letter long presses, symbol and emoji pages, numeric/phone layouts, shift and caps lock, cursor movement and repeat backspace.
+
 ## Transfer encrypted files
 
 In desktop Settings, find **Encrypted file transfer** and enter its separate transfer code in the Android file transfer card. To send from Android, choose a file and save the pending incoming file in desktop Settings. To send from desktop, choose a file in Settings, then tap **Receive desktop file** on Android and select Documents or another writable folder. The file is cleared from the outgoing queue after Android saves it and confirms receipt. The limit is 10 MiB (10,485,760 bytes) per file.

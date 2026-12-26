@@ -1,5 +1,24 @@
 # API contract
 
+## Desktop local API
+
+The desktop local server uses the address and port displayed in Settings. Its default port is 8765, and it must be explicitly started. JSON responses disable caching. The following endpoints belong to the direct Android and desktop flow, independent of the regional API.
+
+| Method | Path | Behavior |
+| --- | --- | --- |
+| GET | /health | Server availability |
+| GET | /clips | Up to 100 recent text clips; bearer pairing token required |
+| POST | /clips | Save `{text, deviceName?}`; bearer pairing token required |
+| DELETE | /clips/:id | Delete one text clip; bearer pairing token required |
+| DELETE | /clips | Clear text history; bearer pairing token required |
+| GET | /files | Fetch pending encrypted desktop file and receipt ID; 404 if empty |
+| POST | /files | Accept an encrypted mobile file; 409 if an incoming file is pending |
+| DELETE | /files | Confirm receipt using `X-File-Id`; 409 for a stale ID |
+
+File routes require `Authorization: Bearer <hex SHA-256 of the decoded file transfer code>`. The JSON envelope contains Base64 `nonce` and `wrapped` fields for AES-256-GCM; the encrypted payload includes `name`, Base64 `data`, and `direction`. A file can be at most 10 MiB, and an upload body at most 19 MiB. Desktop restart clears pending files and replaces the file key. The Android keyboard reads `/clips` on demand and every 15 seconds while its suggestions or history are visible.
+
+## Regional cloud API
+
 Regional bases are `https://api.in.cclip.cc/api` and `https://api-us.cclip.cc/api`. A user selects one region and all of that account session's requests remain in it. Authenticated routes require `Authorization: Bearer <Firebase ID token>`. Error bodies use `{error: string}`; validation errors can include details. Responses are `Cache-Control: no-store`.
 
 | Method | Path | Behavior |

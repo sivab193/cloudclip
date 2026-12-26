@@ -76,3 +76,29 @@ it('labels direct desktop clips when the local server does not include a device 
   await refreshKeyboardHistory(request);
   expect(publish).toHaveBeenCalledWith(request.requestId, 'ready', JSON.stringify([{ content: 'local clip', deviceName: 'Paired desktop' }]));
 });
+
+it('publishes the latest desktop snapshot after additions and deletions without retaining old clips', async () => {
+  const config = { enabled: true, url: 'http://desktop:8765', token: 'pair' };
+  jest.mocked(getLocalServerConfig).mockResolvedValue(config);
+  jest.mocked(getLocalClips).mockResolvedValueOnce([clip('old clip'), clip('persistent clip')]);
+  jest.mocked(getLocalClips).mockResolvedValueOnce([clip('new clip'), clip('persistent clip')]);
+
+  await refreshKeyboardHistory({ requestId: 'first' });
+  await refreshKeyboardHistory({ requestId: 'refresh' });
+
+  expect(publish).toHaveBeenNthCalledWith(1, 'first', 'ready', JSON.stringify([
+    { content: 'old clip', deviceName: 'Desktop' }, { content: 'persistent clip', deviceName: 'Desktop' },
+  ]));
+  expect(publish).toHaveBeenNthCalledWith(2, 'refresh', 'ready', JSON.stringify([
+    { content: 'new clip', deviceName: 'Desktop' }, { content: 'persistent clip', deviceName: 'Desktop' },
+  ]));
+});
+
+it('clears history if the desktop connection changes during a refresh', async () => {
+  const config = { enabled: true, url: 'http://desktop:8765', token: 'pair' };
+  jest.mocked(getLocalServerConfig).mockResolvedValueOnce(config);
+  jest.mocked(getLocalServerConfig).mockResolvedValueOnce({ ...config, url: 'http://another:8765' });
+  jest.mocked(getLocalClips).mockResolvedValue([clip('previous desktop text')]);
+  await refreshKeyboardHistory(request);
+  expect(publish).toHaveBeenCalledWith(request.requestId, 'locked', '[]');
+});

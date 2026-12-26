@@ -22,16 +22,17 @@ CloudClip combines a lightweight personal clipboard stream with client-side encr
 
 ## Operating Context
 
-The web app is available now. Users choose an active geographic region before signing in or opening a shared clip. A local-first macOS utility provides on-device text/image clipboard history and user-initiated screen capture. Network handoff is explicit; other native apps, encrypted file transfer, a custom CloudClip keyboard, and self-hosting remain planned capabilities.
+The public product website links to the regional web app and GitHub releases. The regional web app supports geographic region selection before sign-in or opening a shared clip. Local-first macOS and Windows apps provide text/image history and user-initiated screen capture. Android pairs directly with a desktop and includes shared clipboard access, an optional system keyboard and encrypted file transfer. iOS and Linux releases and self-hosting remain planned capabilities.
 
 ## Capabilities and Constraints
 
 - Text clips are supported today, including account-free encrypted sharing.
-- Clipboard content is encrypted on the client before upload.
+- Regional clipboard content is encrypted on the client before upload. Local clipboard text uses a token-authenticated HTTP connection on a trusted private network.
 - Expiring encrypted links can be opened without an account using a short link or four-character code.
 - Expiry choices range from 10 minutes to 7 days anonymously and 30 days for signed-in users; signed-in owners can change an active link's expiry.
 - The US region is available today. The independent India deployment is coming soon.
-- The macOS utility can monitor the local clipboard while it is running and retain captures locally. Cloud storage remains text-only and user-initiated. Other native platform releases, encrypted file transfer, custom keyboard integration, and end-user self-hosting are not yet available and must be labeled as coming soon.
+- Both desktop apps can monitor the local clipboard while running and retain captures locally. Their paired Android app provides text sync, and encrypted file transfer in both directions up to 10 MiB per file using a separate code.
+- CloudClip Keyboard is included in the single Android APK. Its clipboard suggestion row offers recent and context-matching shared text, a full history grid and scrolling strip. Suggestions are hidden in private/password fields and can be disabled by the user. Text around the cursor is used only locally and transiently for ranking.
 
 ## Brand Commitments
 

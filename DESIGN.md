@@ -125,5 +125,5 @@ The header is a simple anchored row, not a floating glass panel. The logo links 
 ### Don't:
 
 - **Don't** add ornamental glows, glassmorphism, or animated orbit imagery to explain basic functionality.
-- **Don't** imply the native apps or file transfer are shipping today.
+- **Don't** describe released Android, macOS, Windows, keyboard or encrypted file transfer features as coming soon.
 - **Don't** use fake activity counts, uptime numbers, or testimonials.

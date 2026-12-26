@@ -10,7 +10,7 @@ import { useTheme } from '@/hooks/useTheme';
 import SiteFooter from '@/components/SiteFooter';
 import { localOnly } from '@/config/buildMode';
 
-const UPDATED = localOnly ? 'December 5, 2026' : 'October 17, 2026';
+const UPDATED = localOnly ? 'December 26, 2026' : 'October 17, 2026';
 
 export default function PrivacyPolicy() {
   const styles = useThemedStyles(makeStyles);
@@ -31,6 +31,10 @@ export default function PrivacyPolicy() {
         <Text style={styles.body}>The desktop app stores clipboard history on the computer. The Android app stores the server address, pairing token, and connection preferences on your phone. The local server sends text clips over the local network using HTTP and a pairing token. This connection is not end-to-end encrypted; use a trusted private network and avoid sensitive text.</Text>
         <Text style={styles.heading}>Clipboard access and deletion</Text>
         <Text style={styles.body}>You can paste and save text manually. This LAN build does not read the clipboard in the background. Delete individual clips or clear the history in the app or desktop app. Stop the local server in the desktop app to end access; clear this app's data to remove the saved pairing details from your phone.</Text>
+        <Text style={styles.heading}>CloudClip Keyboard</Text>
+        <Text style={styles.body}>The optional Android keyboard displays shared clipboard previews while the suggestion row or history is open. A short text prefix near the cursor can temporarily rank relevant clips on the device. Typed text and that prefix are never stored or sent to the paired desktop. Tap × to hide suggestions. Password and private input fields and the device lock screen hide history. Shared previews are cleared when the keyboard closes.</Text>
+        <Text style={styles.heading}>Encrypted file transfer</Text>
+        <Text style={styles.body}>Files and filenames are encrypted using AES-256-GCM with the separate transfer code shown by your desktop. Pending files are kept in memory until saved, discarded, or the desktop server stops. Android uses the system picker for files and save locations. Files you save remain on that device until you delete them.</Text>
         <Text style={styles.heading}>Contact</Text>
         <Text style={styles.body}>Questions or requests: sivaganesh1903@gmail.com</Text>
         </> : <>

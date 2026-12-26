@@ -1,12 +1,29 @@
 # Architecture decisions
 
-Status: accepted for the Android release candidate. Last reviewed: 2026-09-08.
+Status: regional cloud architecture and shipped desktop-paired Android architecture.
 
 ## Product scope
 
-Text history and private expiring text links across signed-in devices. Automatic clipboard access is opt-in and foreground-only. The application does not transfer files/images, monitor background clipboard changes, or guarantee sub-50ms delivery.
+CloudClip supports regional encrypted text history and private expiring text links, and a separate direct desktop-paired experience. The GitHub Android APK includes a system keyboard and encrypted LAN file transfer. The static product website is served independently of the application and regional API.
 
-## Components
+## Local desktop and Android architecture
+
+```mermaid
+flowchart LR
+  D[Electron Windows / macOS] --> S[Local history store]
+  D --> L[Token-authenticated local HTTP server]
+  A[Android app] <-->|Text history| L
+  K[Android input method] -->|Headless JS history task| A
+  A <-->|AES-GCM file envelopes| L
+```
+
+The Electron process stores text and image history locally, monitors the clipboard while enabled, and serves text history on an explicitly started LAN server. The Android app saves the tested server URL and pairing token and uses REST for direct clipboard CRUD. The LAN text endpoints use bearer authentication over HTTP. They require a trusted local network. Images stay in the desktop clipboard history; file transfers can carry images or other files as ordinary binary content.
+
+The optional `CloudClipKeyboardService` is a native Android input method registered through the Expo local keyboard module. It requests up to 100 shared text entries through `CloudClipKeyboardHistory`, a Headless JS task that uses the configured desktop connection or the unlocked regional account. The same request ID guards against stale asynchronous responses after a field or account changes. While a suggestion row, strip or grid is open the service holds previews in memory, refreshes every 15 seconds and retries transient failures. Up to three recent clips are promoted in the suggestion row; a short local cursor prefix temporarily ranks matches and is never stored or transmitted. The user can disable suggestions. Password/private fields and device lock suppress history, and closing the keyboard clears previews. Typing and pasting do not upload keyboard keystrokes.
+
+File transfers use a separate random 32-byte key generated on desktop server start. A SHA-256 digest of the key authenticates requests; AES-256-GCM with fresh 12-byte nonces encrypts filenames and file bytes. One incoming and one outgoing file can wait in desktop memory, each at most 10 MiB. Android uses the saved connection, system file/folder pickers and acknowledges only after a successful save; cancelled saves leave the file queued for retry. Stopping or restarting the desktop server discards pending files and rotates the code.
+
+## Regional cloud components
 
 ```mermaid
 flowchart LR
@@ -73,7 +90,7 @@ The web application and authentication provider are trusted code delivery bounda
 
 Each region runs a Dockerized Node process, MongoDB with restricted network access, Redis, Firebase Authentication, and static web hosting. Cloudflare Tunnel provides outbound-only ingress to the home-hosted API. The host is operationally interchangeable.
 
-Redis backs the global rate limiter and Socket.IO adapter. There is no queue service, object storage, or file-upload pipeline in this release. Horizontal scaling still requires distributed mutation serialization and correct routing before adding replicas. A single backend process per region means short deployment interruptions; reconnect repairs client snapshots.
+Redis backs the global rate limiter and Socket.IO adapter. Regional cloud sync remains text-only; encrypted binary transfer uses the direct LAN architecture above. Horizontal scaling still requires distributed mutation serialization and correct routing before adding replicas. A single backend process per region means short deployment interruptions; reconnect repairs client snapshots.
 
 Startup validates required configuration and adds indexes without dropping operator-created indexes. `/health` returns 503 when MongoDB is disconnected. Secrets stay out of source and Docker layers. Database backups, restore tests, provider access, log retention, production credential rotation and live monitoring are deployment responsibilities.
 

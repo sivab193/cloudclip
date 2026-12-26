@@ -2,7 +2,7 @@
 
 Last reviewed: 2026-09-08. This is a release candidate checklist, not a claim that Google Play submission or review has completed. See [verification and blockers](RELEASE-READINESS.md).
 
-**Current product decision (2026-12-05):** The GitHub Release APK is for LAN pairing with CloudClip Desktop. It is not a Play upload artifact. The `production` EAS profile and the listing draft below describe the older cloud-connected app. Before submitting the LAN app to Play, build a signed Android App Bundle from the LAN configuration, update this listing and the privacy/Data safety answers to match LAN behavior, and verify the bundle and full device checklist. Do not submit the old cloud profile as the LAN release.
+**Current product decision:** The GitHub Release APK is the publicly distributed LAN app for pairing with CloudClip Desktop, including CloudClip Keyboard and encrypted file transfer. It is not a Play upload artifact. The `production` EAS profile and the listing draft below describe the older cloud-connected app. Before submitting the LAN app to Play, build a signed Android App Bundle from the LAN configuration, update this listing and the privacy/Data safety answers to match LAN behavior, and verify the bundle and full device checklist. Review keyboard suggestion privacy, local cursor-prefix ranking, system input method consent, file picker permissions, and the separate file encryption code in the final app.
 
 ## Listing draft
 

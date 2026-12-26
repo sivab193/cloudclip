@@ -36,15 +36,26 @@ development or release APK (Expo Go cannot install system keyboards). In the
 CloudClip home screen, tap **Enable keyboard**, enable CloudClip Keyboard in
 Android settings, return to CloudClip and tap **Select keyboard**.
 
-In any compatible text field, tap **Clipboard** above the keys to browse recent
-shared clips while typing, or **All clips** to open the full scrollable history.
-It fetches the signed-in, unlocked cloud history or the configured direct desktop
-history and refreshes every 15 seconds while open. Tap a clip to insert its full
-text. The keyboard includes a number row, symbol and emoji pages, shift and caps
-lock, cursor controls, and long-press backspace. The keyboard picker switches to
-another installed input method. History is hidden in password and private input
-fields, and displayed history is held only in memory while its panel is open.
-The keyboard does not collect or sync keystrokes.
+In supported text fields, the suggestion row automatically displays up to three
+recent shared clips. A short prefix near the cursor can rank matching clips, locally
+and transiently. Tap a suggestion to paste its full text, tap **Clips** to open the
+full scrollable grid, or hold **Clips** for a scrolling strip. Tap **×** to turn off
+automatic suggestions until you tap **Clipboard** again. The keyboard fetches the
+signed-in, unlocked regional history or the configured direct desktop history. It
+refreshes every 15 seconds while visible and retries transient failures. The full
+QWERTY layout includes a number row, punctuation and accent long-press alternatives,
+symbol and emoji pages, shift/caps lock, cursor controls, and repeat backspace. Hold
+Space to switch keyboards. History is hidden in password and private input fields
+and while the device is locked. The keyboard clears previews when its history closes
+and never stores or syncs typed text or the local prefix.
+
+### Encrypted file transfer
+
+Pair with Windows or macOS, enter the separate transfer code from desktop Settings,
+and choose a file to send or receive. File contents and filenames are AES-256-GCM
+encrypted, with a 10 MiB limit. Choose Documents or another writable folder on
+Android to save a received file; cancelling preserves the pending desktop file for
+retry. The app uses the saved, tested server address for file transfers.
 
 For a native development build, use npm run android from this directory on a
 machine with Android Studio and the Android SDK set up.

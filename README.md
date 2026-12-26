@@ -2,7 +2,7 @@
 
 ## Static product website
 
-The main `cclip.cc` website explains the CloudClip apps, local pairing, existing cloud sync, and planned features. It is plain HTML and CSS with no Firebase, account, database, or API dependency. It does not store clips or perform synchronization itself. The Android and macOS apps can pair directly on a reachable local network without a cloud account; the older regional cloud sync flow remains account based.
+The main `cclip.cc` website explains the CloudClip apps, local pairing, existing cloud sync, and planned features. It is plain HTML and CSS with no Firebase, account, database, or API dependency. It does not store clips or perform synchronization itself. Android pairs directly with macOS and Windows on a reachable local network without a cloud account; the older regional cloud sync flow remains account based.
 
 Build and host the contents of `app/dist` on any static host:
 
@@ -15,7 +15,7 @@ For local preview, run a static file server from `app/dist` (for example, `pytho
 
 The Expo app and backend remain in the repository for their separate releases. The paragraphs below describe those application features rather than the static product website.
 
-CloudClip is a quiet place to keep useful text and share it through private, expiring links. The [web app](https://cclip.cc) is available now. Local-first macOS and Windows apps are available in [`desktop/`](desktop/README.md); download builds from the [latest GitHub Release](https://github.com/sivab193/cloudclip/releases/latest). iOS and Linux apps remain on the roadmap.
+CloudClip is a quiet place to keep useful text and share it across devices. Android, macOS and Windows apps are available in the [latest GitHub Release](https://github.com/sivab193/cloudclip/releases/latest). The regional web app provides account-based encrypted text sync and expiring sharing links. iOS and Linux releases remain on the roadmap.
 
 The website has an [About page](https://cclip.cc/about), a [privacy policy](https://cclip.cc/privacy), and an account-free sharing flow. CloudClip is built in the open by [siv19.dev](https://siv19.dev/); the site footer also links to [GitHub](https://github.com/sivab193), [LinkedIn](https://www.linkedin.com/in/sivab193/), and [Instagram](https://www.instagram.com/siv19.dev/). The source repository is [sivab193/cloudclip](https://github.com/sivab193/cloudclip).
 
@@ -23,13 +23,20 @@ Anyone can create a client-side encrypted, expiring text link without registerin
 
 Every new share has a four-character uppercase alphanumeric code (for example, `A7K2`) and a short URL such as `https://us.cclip.cc/s/A7K2`. Either is enough to open the clip. The text is encrypted in the client; the backend stores the decryption token encrypted at rest so it can recover it for tightly rate-limited code lookups. Personal clipboard sync uses a separate end-to-end encryption design whose key is not held by the backend.
 
-Clipboard content is encrypted on the client. Automatic clipboard access is opt-in and runs only while the web/mobile app is visible. Encrypted file transfer, a custom CloudClip keyboard, other native apps and a user-friendly self-hosted edition are coming soon. The macOS utility can retain text and image clipboard history locally while it runs, capture screen regions, and work fully offline. It never uploads local history automatically; cloud storage remains text-only and user-initiated.
+Regional clipboard content is encrypted on the client. Automatic clipboard access is opt-in and runs only while the web/mobile app is visible. The macOS and Windows utilities retain text and image history locally, capture screen regions and work offline. They never upload local history automatically. Direct LAN text sync uses HTTP with a pairing token. Use a trusted private network.
+
+## Android and desktop features
+
+- **Shared clipboard history.** Pair Android and desktop using the local server URL and pairing token. Save and retrieve text from either device.
+- **CloudClip Keyboard.** The Android app includes an optional system keyboard with a clipboard suggestion row, one-tap paste, a scrolling strip and full history grid. Recent and prefix-matching clips refresh while the keyboard is visible. Suggestions can be hidden; private and password fields suppress them. Long-press alternatives, number and emoji rows, cursor controls, and light/dark themes are built in.
+- **Encrypted file transfer.** Send and receive files up to 10 MiB using the separate desktop transfer code. File contents and names are AES-256-GCM encrypted, and transfers can be retried after a cancelled save.
+- **Single Android APK.** The keyboard and file transfer are part of the same CloudClip app. [Download the latest Android release](https://github.com/sivab193/cloudclip/releases/latest/download/CloudClip-LAN-android.apk) and see the [Android pairing and keyboard guide](docs/ANDROID-LAN-APK.md).
 
 The web interface supports light and dark appearance. It follows the device theme until a visitor uses the header toggle, then remembers that choice. The current logo, colors, and component guidance are documented in [DESIGN.md](DESIGN.md).
 
 ## How the regional deployment works
 
-`cclip.cc` is the public gateway. It remembers a visitor's last selected region and returns them there on later visits. For a new visitor, the region selector uses Vercel's approximate IP-location headers to recommend the nearest region that is currently available; the visitor can choose another live region before continuing.
+The regional Expo web flow remembers a visitor's last selected region and lets the visitor select an available region. The static `cclip.cc` product website links to the regional web app and native downloads.
 
 - India: Mumbai deployment — coming soon and not currently selectable
 - United States: `us.cclip.cc` → `api-us.cclip.cc` → US backend → N. Virginia MongoDB cluster

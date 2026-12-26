@@ -23,6 +23,8 @@ export default function About() {
         {localOnly ? <>
         <View style={styles.section}><Text style={styles.heading}>Connect to your computer</Text><Text style={styles.body}>Open CloudClip for macOS or Windows, start Local network sync, and enter the server URL and pairing token in this Android app. Your phone and computer must be able to reach each other on the same Wi-Fi network.</Text></View>
         <View style={styles.section}><Text style={styles.heading}>Your local history</Text><Text style={styles.body}>Save, copy, and remove text clips from either device. The desktop app stores the history on your computer. The local connection uses HTTP with a pairing token, so use a trusted private network.</Text></View>
+        <View style={styles.section}><Text style={styles.heading}>CloudClip Keyboard</Text><Text style={styles.body}>Enable and select the included Android keyboard to see recent shared clips in its suggestion row while typing. Tap a suggestion to paste it, or Clips to browse the full history. Private fields hide clipboard suggestions.</Text></View>
+        <View style={styles.section}><Text style={styles.heading}>Encrypted file transfer</Text><Text style={styles.body}>Send and receive files up to 10 MB between Android and your paired desktop using the separate file transfer code from desktop Settings.</Text></View>
         </> : <>
 
         <View style={styles.section}>
@@ -42,7 +44,7 @@ export default function About() {
 
         <View style={styles.section}>
           <Text style={styles.heading}>What comes next</Text>
-          <Text style={styles.body}>The macOS and Windows desktop apps keep clipboard history and screen captures local. Android is available through GitHub Releases. iOS and Linux apps, encrypted file transfer, a CloudClip keyboard, and a self-hosted edition are planned.</Text>
+          <Text style={styles.body}>The macOS and Windows desktop apps keep clipboard history and screen captures local. Android includes CloudClip Keyboard and encrypted file transfer with a paired desktop. Get all three apps from GitHub Releases. iOS and Linux releases and a self-hosted edition are planned.</Text>
         </View>
         </>}
 

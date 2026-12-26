@@ -2,6 +2,10 @@
 
 This is a historical release-candidate snapshot, not a current production status report. **It is not proof of readiness for public Play distribution.** Re-run every check against the current commit before relying on a result below.
 
+## Current GitHub releases
+
+The public [CloudClip v1.3.1 release](https://github.com/sivab193/cloudclip/releases/tag/v1.3.1) includes one universal signed Android APK, a Windows installer and ZIP, and a macOS arm64 DMG and ZIP. The Android APK includes the system keyboard and encrypted LAN file transfer. Version 1.3.1 was installed on an Android emulator as an upgrade, and invalid-code validation, cancelled-save recovery, a retry using the saved desktop connection, and SHA-256 file integrity were verified. The previous 1.3.0 build was also tested with encrypted transfers in both directions at the 10 MiB limit. Public GitHub distribution and Google Play submission have independent readiness requirements; the historical EAS findings below apply to the earlier Play candidate.
+
 ## Verified locally
 
 | Check | Result |

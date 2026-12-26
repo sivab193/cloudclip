@@ -23,6 +23,7 @@ import android.view.View
 import android.view.WindowInsets
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
+import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -38,8 +39,8 @@ import org.json.JSONArray
 class CloudClipKeyboardService : InputMethodService() {
   private enum class Page { LETTERS, SYMBOLS, MORE_SYMBOLS, EMOJI, NUMBER, PHONE }
   private enum class Shift { OFF, ON, LOCKED }
-  private enum class HistoryMode { CLOSED, STRIP, GRID }
-  private enum class KeyStyle { LETTER, NUMBER, ACTION, TOOLBAR, ACCENT }
+  private enum class HistoryMode { CLOSED, SUGGESTIONS, STRIP, GRID }
+  private enum class KeyStyle { LETTER, NUMBER, ACTION, TOOLBAR, SUGGESTION, ACCENT }
 
   private data class Key(
     val label: String,
@@ -48,6 +49,7 @@ class CloudClipKeyboardService : InputMethodService() {
     val description: String = label,
     val longPress: (() -> Unit)? = null,
     val repeat: Boolean = false,
+    val hint: String? = null,
     val action: () -> Unit,
   )
 
@@ -63,12 +65,23 @@ class CloudClipKeyboardService : InputMethodService() {
   private var shift = Shift.OFF
   private var lastShiftTap = 0L
   private var sensitive = true
+  private var automaticSuggestionsAllowed = false
+  private val preferences by lazy { getSharedPreferences("cloudclip.keyboard", MODE_PRIVATE) }
+  private val suggestionsEnabled get() = preferences.getBoolean("clipboardSuggestions", true)
   private var historyMode = HistoryMode.CLOSED
   private var clips: List<Clip> = emptyList()
   private var historyStatus = "loading"
   private var historyLoading = false
   private var startupListener: ReactInstanceEventListener? = null
   private var repeatingKey: View? = null
+  private var visibleSuggestions: List<Clip> = emptyList()
+
+  private val updateSuggestions = Runnable {
+    if (historyMode == HistoryMode.SUGGESTIONS && !sensitive && historyStatus == "ready") {
+      val suggestions = suggestedClips()
+      if (visibleSuggestions != suggestions) renderHistoryPanel()
+    }
+  }
 
   private val repeatBackspace = object : Runnable {
     override fun run() {
@@ -116,6 +129,9 @@ class CloudClipKeyboardService : InputMethodService() {
   override fun onWindowShown() {
     super.onWindowShown()
     if (::root.isInitialized) root.requestApplyInsets()
+    if (automaticSuggestionsAllowed && suggestionsEnabled && historyMode == HistoryMode.CLOSED) {
+      openHistory(HistoryMode.SUGGESTIONS)
+    }
   }
 
   @Suppress("DEPRECATION")
@@ -161,6 +177,8 @@ class CloudClipKeyboardService : InputMethodService() {
         InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
       )) || (inputClass == InputType.TYPE_CLASS_NUMBER && variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD) ||
       ((info?.imeOptions ?: 0) and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
+    automaticSuggestionsAllowed = !sensitive && inputClass == InputType.TYPE_CLASS_TEXT &&
+      (inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) == 0
     closeHistory()
     stopRepeating()
     page = when (inputClass) {
@@ -174,6 +192,15 @@ class CloudClipKeyboardService : InputMethodService() {
       palette = KeyboardPalette.from(resources.configuration)
       root.setBackgroundColor(palette.background)
       renderKeyboard()
+    }
+    if (automaticSuggestionsAllowed && suggestionsEnabled) openHistory(HistoryMode.SUGGESTIONS)
+  }
+
+  override fun onUpdateSelection(oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int, candidatesStart: Int, candidatesEnd: Int) {
+    super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+    if (historyMode == HistoryMode.SUGGESTIONS) {
+      main.removeCallbacks(updateSuggestions)
+      main.postDelayed(updateSuggestions, 80)
     }
   }
 
@@ -221,60 +248,80 @@ class CloudClipKeyboardService : InputMethodService() {
   private fun pressedBackground(fill: Int, radius: Int, stroke: Int? = null) =
     RippleDrawable(ColorStateList.valueOf(palette.ripple), rounded(fill, radius, stroke), null)
 
-  private fun key(spec: Key): TextView = TextView(this).apply {
-    text = spec.label
-    textSize = when (spec.label) {
-      "⌫", "⇧", "⇪", "☺", "←", "→", "↻" -> 19f
-      else -> when (spec.style) {
-        KeyStyle.LETTER -> 22f
-        KeyStyle.NUMBER -> 17f
-        KeyStyle.ACTION, KeyStyle.ACCENT -> 15f
-        KeyStyle.TOOLBAR -> 13f
+  private fun key(spec: Key): View {
+    val keyView = TextView(this).apply {
+      text = spec.label
+      textSize = when (spec.label) {
+        "⌫", "⇧", "⇪", "☺", "←", "→", "↻" -> 19f
+        else -> when (spec.style) {
+          KeyStyle.LETTER -> 22f
+          KeyStyle.NUMBER -> 17f
+          KeyStyle.ACTION, KeyStyle.ACCENT -> 15f
+          KeyStyle.TOOLBAR -> 13f
+          KeyStyle.SUGGESTION -> 12f
+        }
       }
-    }
-    gravity = Gravity.CENTER
-    includeFontPadding = false
-    setSingleLine(true)
-    ellipsize = TextUtils.TruncateAt.END
-    setPadding(dp(2), 0, dp(2), 0)
-    typeface = Typeface.create(if (spec.style == KeyStyle.LETTER) "sans-serif" else "sans-serif-medium", Typeface.NORMAL)
-    val fill = when (spec.style) {
-      KeyStyle.LETTER -> palette.key
-      KeyStyle.NUMBER, KeyStyle.ACTION -> palette.action
-      KeyStyle.TOOLBAR -> palette.surface
-      KeyStyle.ACCENT -> palette.selected
-    }
-    setTextColor(if (spec.style == KeyStyle.ACCENT) palette.selectedText else palette.text)
-    background = pressedBackground(fill, if (spec.style == KeyStyle.TOOLBAR) 12 else 9)
-    isClickable = true
-    isFocusable = true
-    contentDescription = spec.description
-    setOnClickListener {
-      performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-      spec.action()
-    }
-    when {
-      spec.repeat -> {
-        setOnLongClickListener {
+      gravity = if (spec.style == KeyStyle.SUGGESTION) Gravity.CENTER_VERTICAL or Gravity.START else Gravity.CENTER
+      includeFontPadding = false
+      if (spec.style == KeyStyle.SUGGESTION) maxLines = 2 else setSingleLine(true)
+      ellipsize = TextUtils.TruncateAt.END
+      val horizontalPadding = dp(if (spec.style == KeyStyle.SUGGESTION) 6 else 2)
+      setPadding(horizontalPadding, 0, horizontalPadding, 0)
+      typeface = Typeface.create(if (spec.style == KeyStyle.LETTER) "sans-serif" else "sans-serif-medium", Typeface.NORMAL)
+      val fill = when (spec.style) {
+        KeyStyle.LETTER -> palette.key
+        KeyStyle.NUMBER, KeyStyle.ACTION -> palette.action
+        KeyStyle.TOOLBAR, KeyStyle.SUGGESTION -> palette.surface
+        KeyStyle.ACCENT -> palette.selected
+      }
+      setTextColor(if (spec.style == KeyStyle.ACCENT) palette.selectedText else palette.text)
+      background = pressedBackground(fill, if (spec.style == KeyStyle.TOOLBAR || spec.style == KeyStyle.SUGGESTION) 11 else 7)
+      if (spec.style in setOf(KeyStyle.LETTER, KeyStyle.NUMBER, KeyStyle.ACTION, KeyStyle.ACCENT)) elevation = dp(1).toFloat()
+      isClickable = true
+      isFocusable = true
+      contentDescription = if (spec.hint == null) spec.description else "${spec.description}, hold for ${spec.hint}"
+      setOnClickListener {
+        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        spec.action()
+      }
+      when {
+        spec.repeat -> {
+          setOnLongClickListener {
+            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            stopRepeating()
+            repeatingKey = this
+            backspace()
+            main.postDelayed(repeatBackspace, 80)
+            true
+          }
+          setOnTouchListener { _, event ->
+            if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
+              stopRepeating()
+            }
+            false
+          }
+        }
+        spec.longPress != null -> setOnLongClickListener {
           performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-          stopRepeating()
-          repeatingKey = this
-          backspace()
-          main.postDelayed(repeatBackspace, 80)
+          spec.longPress.invoke()
           true
         }
-        setOnTouchListener { _, event ->
-          if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
-            stopRepeating()
-          }
-          false
-        }
       }
-      spec.longPress != null -> setOnLongClickListener {
-        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-        spec.longPress.invoke()
-        true
-      }
+    }
+    val hint = spec.hint ?: return keyView
+    return FrameLayout(this).apply {
+      clipChildren = false
+      addView(keyView, FrameLayout.LayoutParams(-1, -1))
+      addView(TextView(this@CloudClipKeyboardService).apply {
+        text = hint
+        textSize = 9f
+        setTextColor(palette.muted)
+        includeFontPadding = false
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+      }, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply {
+        topMargin = dp(3)
+        marginEnd = dp(4)
+      })
     }
   }
 
@@ -302,7 +349,7 @@ class CloudClipKeyboardService : InputMethodService() {
     keyboardRows = null
     historyPanel = null
     historyScroll = null
-    renderToolbar()
+    if (historyMode != HistoryMode.SUGGESTIONS) renderToolbar()
 
     if (historyMode != HistoryMode.CLOSED) {
       historyPanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -327,19 +374,24 @@ class CloudClipKeyboardService : InputMethodService() {
           switch,
         )
         if (sensitive) cursor
-        else listOf(toolbarKey("Clipboard", 2.2f, "Show shared clipboard history", true) { openHistory(HistoryMode.STRIP) }) + cursor
+        else listOf(toolbarKey("Clipboard", 2.2f, "Show shared clipboard suggestions", true) {
+          preferences.edit().putBoolean("clipboardSuggestions", true).apply()
+          openHistory(if (automaticSuggestionsAllowed) HistoryMode.SUGGESTIONS else HistoryMode.STRIP)
+        }) + cursor
       }
+      HistoryMode.SUGGESTIONS -> return
       HistoryMode.STRIP -> listOf(
-        toolbarKey("Hide clips", 1.5f) { hideHistory() },
+        if (automaticSuggestionsAllowed) toolbarKey("Suggest", 1.25f, "Return to clipboard suggestions") { returnToSuggestions() }
+        else toolbarKey("Hide", 1.25f, "Hide clipboard history") { hideHistory() },
         toolbarKey("All clips", 1.5f, "Expand shared clipboard history", true) { openHistory(HistoryMode.GRID) },
         toolbarKey("↻", 0.65f, "Refresh shared clipboard") { requestHistory() },
         switch,
       )
       HistoryMode.GRID -> listOf(
-        toolbarKey("Keys", 1.45f, "Return to typing with clipboard strip", true) { openHistory(HistoryMode.STRIP) },
-        toolbarKey("Hide clips", 1.45f) { hideHistory() },
+        toolbarKey("Keys", 1.15f, "Return to typing with clipboard suggestions", true) { returnToSuggestions() },
+        toolbarKey("Strip", 1f, "Show scrolling clipboard strip") { openHistory(HistoryMode.STRIP) },
         toolbarKey("↻", 0.65f, "Refresh shared clipboard") { requestHistory() },
-        switch,
+        toolbarKey("Hide", 0.9f, "Hide clipboard suggestions") { hideHistory() },
       )
     }
     row(root, toolbarHeight, specs)
@@ -359,11 +411,20 @@ class CloudClipKeyboardService : InputMethodService() {
 
   private fun character(value: String, style: KeyStyle = KeyStyle.LETTER) = Key(value, style = style) { type(value) }
 
-  private fun renderLetters(parent: LinearLayout) {
-    row(parent, numberHeight, "1234567890".map { character(it.toString(), KeyStyle.NUMBER) })
+  private fun alternate(value: String, alternative: String, style: KeyStyle = KeyStyle.LETTER) =
+    Key(value, style = style, longPress = { type(alternative) }, hint = alternative) { type(value) }
 
+  private fun renderLetters(parent: LinearLayout) {
+    row(parent, numberHeight, "1234567890".zip("!@#\$%^&*()").map { (digit, symbol) ->
+      alternate(digit.toString(), symbol.toString(), KeyStyle.NUMBER)
+    })
+
+    val accents = mapOf('a' to 'á', 'e' to 'é', 'i' to 'í', 'o' to 'ó', 'u' to 'ú', 'n' to 'ñ', 'c' to 'ç')
     fun letters(value: String) = value.map { letter ->
-      character(if (shift == Shift.OFF) letter.toString() else letter.uppercaseChar().toString())
+      val label = if (shift == Shift.OFF) letter.toString() else letter.uppercaseChar().toString()
+      val accent = accents[letter]
+      if (accent == null) character(label)
+      else alternate(label, if (shift == Shift.OFF) accent.toString() else accent.uppercaseChar().toString())
     }
 
     row(parent, keyHeight, letters("qwertyuiop"))
@@ -449,9 +510,9 @@ class CloudClipKeyboardService : InputMethodService() {
     row(parent, keyHeight, listOf(
       Key(label, 1.25f, KeyStyle.ACTION, if (destination == Page.LETTERS) "Alphabet keyboard" else "Symbols keyboard") { changePage(destination) },
       Key("☺", 0.9f, KeyStyle.ACTION, "Emoji keyboard") { changePage(Page.EMOJI) },
-      character(",", KeyStyle.ACTION),
+      alternate(",", ";", KeyStyle.ACTION),
       spaceKey(4.2f),
-      character(".", KeyStyle.ACTION),
+      alternate(".", "?", KeyStyle.ACTION),
       enterKey(1.45f),
     ))
   }
@@ -494,11 +555,18 @@ class CloudClipKeyboardService : InputMethodService() {
   }
 
   private fun type(text: String) {
-    currentInputConnection?.commitText(text, 1)
+    val connection = currentInputConnection ?: return
+    connection.commitText(text, 1)
     lastShiftTap = 0L
-    if (page == Page.LETTERS && shift == Shift.ON && text.any { it.isLetter() }) {
-      shift = Shift.OFF
-      renderKeys()
+    if (page == Page.LETTERS && shift != Shift.LOCKED) {
+      val next = if (shift == Shift.ON && text.any { it.isLetter() }) Shift.OFF
+      else if (!sensitive && text.lastOrNull()?.isWhitespace() == true &&
+        runCatching { connection.getCursorCapsMode(currentInputEditorInfo?.inputType ?: 0) }.getOrDefault(0) != 0) Shift.ON
+      else shift
+      if (next != shift) {
+        shift = next
+        renderKeys()
+      }
     }
   }
 
@@ -537,7 +605,7 @@ class CloudClipKeyboardService : InputMethodService() {
   }
 
   private fun openHistory(mode: HistoryMode) {
-    if (sensitive || mode == HistoryMode.CLOSED) return
+    if (sensitive || mode == HistoryMode.CLOSED || (getSystemService(KEYGUARD_SERVICE) as KeyguardManager).isDeviceLocked) return
     val opening = historyMode == HistoryMode.CLOSED
     historyMode = mode
     if (opening) {
@@ -549,9 +617,61 @@ class CloudClipKeyboardService : InputMethodService() {
     if (opening) requestHistory()
   }
 
+  private fun returnToSuggestions() {
+    openHistory(if (automaticSuggestionsAllowed) HistoryMode.SUGGESTIONS else HistoryMode.STRIP)
+  }
+
   private fun hideHistory() {
+    preferences.edit().putBoolean("clipboardSuggestions", false).apply()
     closeHistory()
     renderKeyboard()
+  }
+
+  private fun suggestedClips(): List<Clip> {
+    if (sensitive || clips.isEmpty() || (getSystemService(KEYGUARD_SERVICE) as KeyguardManager).isDeviceLocked) return emptyList()
+    // Use only a short prefix from the current editor, locally and transiently.
+    val before = runCatching { currentInputConnection?.getTextBeforeCursor(48, 0)?.toString() }.getOrNull().orEmpty()
+    val prefix = before.takeLastWhile { it.isLetterOrDigit() }.takeIf { it.length >= 2 }
+    val unique = clips.distinctBy { it.content }
+    return if (prefix == null) unique.take(3) else unique.sortedByDescending {
+      it.content.trimStart().startsWith(prefix, ignoreCase = true)
+    }.take(3)
+  }
+
+  private fun pasteClip(clip: Clip) {
+    val keyguard = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
+    if (historyMode == HistoryMode.CLOSED || sensitive || keyguard.isDeviceLocked || clip !in clips) return
+    if (currentInputConnection?.commitText(clip.content, 1) == true) {
+      val resetShift = page == Page.LETTERS && shift == Shift.ON
+      if (resetShift) shift = Shift.OFF
+      if (historyMode == HistoryMode.GRID) returnToSuggestions()
+      else if (resetShift) renderKeys()
+    }
+  }
+
+  private fun renderSuggestionRow(panel: LinearLayout) {
+    val clipsButton = Key("Clips", 0.92f, KeyStyle.ACCENT, "Open full shared clipboard history; hold for scrolling strip",
+      longPress = { openHistory(HistoryMode.STRIP) }) { openHistory(HistoryMode.GRID) }
+    val hideButton = toolbarKey("×", 0.53f, "Hide clipboard suggestions") { hideHistory() }
+    visibleSuggestions = if (historyStatus == "ready") suggestedClips() else emptyList()
+    val items = if (visibleSuggestions.isNotEmpty()) {
+      visibleSuggestions.map { clip ->
+        val preview = clip.content.replace(Regex("\\s+"), " ").trim().take(90).ifEmpty { "Clipboard text" }
+        Key(preview, 1.35f, KeyStyle.SUGGESTION, "Paste $preview from ${clip.deviceName}") { pasteClip(clip) }
+      }
+    } else {
+      val label = when (historyStatus) {
+        "ready" -> "No shared clips"
+        "locked" -> "Pair or unlock CloudClip"
+        "error" -> "Tap to retry"
+        else -> "Loading clips…"
+      }
+      listOf(toolbarKey(label, 4.05f, label) {
+        if (historyStatus == "locked") openHistory(HistoryMode.GRID)
+        else requestHistory()
+      })
+    }
+    row(panel, toolbarHeight, listOf(clipsButton) + items + hideButton)
   }
 
   private fun renderHistoryPanel() {
@@ -560,6 +680,10 @@ class CloudClipKeyboardService : InputMethodService() {
     val y = (historyScroll as? ScrollView)?.scrollY ?: 0
     panel.removeAllViews()
     historyScroll = null
+    if (historyMode == HistoryMode.SUGGESTIONS) {
+      renderSuggestionRow(panel)
+      return
+    }
     val message = when (historyStatus) {
       "ready" -> if (clips.isEmpty()) "No shared clips yet." else if (historyMode == HistoryMode.STRIP) "Recent clips · tap to paste" else "Shared history · ${clips.size} clips"
       "locked" -> "Pair a desktop or unlock CloudClip to see your clips."
@@ -658,20 +782,18 @@ class CloudClipKeyboardService : InputMethodService() {
     isFocusable = true
     contentDescription = "Paste ${preview.take(100)} from ${clip.deviceName}"
     setOnClickListener {
-      if (historyMode != HistoryMode.CLOSED && !sensitive && clip in clips) {
-        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-        if (currentInputConnection?.commitText(clip.content, 1) == true) {
-          val resetShift = page == Page.LETTERS && shift == Shift.ON
-          if (resetShift) shift = Shift.OFF
-          if (historyMode == HistoryMode.GRID) openHistory(HistoryMode.STRIP)
-          else if (resetShift) renderKeys()
-        }
-      }
+      performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+      pasteClip(clip)
     }
   }
 
   private fun receiveHistory(result: String, entries: JSONArray) {
-    if (historyMode == HistoryMode.CLOSED) return
+    if (historyMode == HistoryMode.CLOSED || sensitive) return
+    if ((getSystemService(KEYGUARD_SERVICE) as KeyguardManager).isDeviceLocked) {
+      closeHistory()
+      renderKeyboard()
+      return
+    }
     detachStartupListener()
     main.removeCallbacks(timeout)
     main.removeCallbacks(refresh)
@@ -688,7 +810,7 @@ class CloudClipKeyboardService : InputMethodService() {
       clips = next
       renderHistoryPanel()
     }
-    if (result == "ready") main.postDelayed(refresh, 15000)
+    if (result == "ready" || result == "error") main.postDelayed(refresh, 15000)
   }
 
   private fun requestHistory() {
@@ -753,9 +875,11 @@ class CloudClipKeyboardService : InputMethodService() {
     historyMode = HistoryMode.CLOSED
     main.removeCallbacks(refresh)
     main.removeCallbacks(timeout)
+    main.removeCallbacks(updateSuggestions)
     detachStartupListener()
     KeyboardHistory.close()
     clips = emptyList()
+    visibleSuggestions = emptyList()
     historyStatus = "loading"
     historyLoading = false
     historyPanel?.removeAllViews()

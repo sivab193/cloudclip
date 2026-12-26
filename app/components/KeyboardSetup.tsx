@@ -24,7 +24,7 @@ export default function KeyboardSetup() {
   return (
     <View style={styles.card}>
       <Text style={styles.title}>CloudClip Keyboard</Text>
-      <Text style={styles.description}>Enable and select CloudClip Keyboard, then tap Clipboard above the keys to see recent shared clips while typing. Open All clips for the full history. Typed text is never collected or synced by the keyboard.</Text>
+      <Text style={styles.description}>Enable and select CloudClip Keyboard. Recent shared clips appear in the suggestion row as you type. Tap a suggestion to paste it or tap Clips to browse the full history. Hold Clips for a scrolling strip. Tap × to hide suggestions, and Clipboard to show them again. Suggestions stay hidden in private fields. Typed text is never stored or synced by the keyboard.</Text>
       <View style={styles.actions}>
         <TouchableOpacity accessibilityRole="button" style={styles.button} onPress={() => nativeKeyboard.openSettings()}>
           <Text style={{ color: theme.onPrimary, fontWeight: '700' }}>{enabled ? 'Keyboard settings' : 'Enable keyboard'}</Text>
