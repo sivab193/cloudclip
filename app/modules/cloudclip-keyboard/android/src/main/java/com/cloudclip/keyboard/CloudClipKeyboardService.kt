@@ -3,14 +3,17 @@ package com.cloudclip.keyboard
 import android.app.KeyguardManager
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.inputmethodservice.InputMethodService
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.text.InputType
 import android.text.TextUtils
 import android.view.KeyEvent
 import android.view.View
+import android.view.WindowInsets
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.LinearLayout
@@ -49,9 +52,49 @@ class CloudClipKeyboardService : InputMethodService() {
       orientation = LinearLayout.VERTICAL
       setPadding(dp(6), dp(4), dp(6), dp(8))
       setBackgroundColor(Color.rgb(16, 21, 27))
+      setOnApplyWindowInsetsListener { view, insets ->
+        view.post { updateNavigationPadding(view) }
+        insets
+      }
+      addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
+        updateNavigationPadding(view)
+      }
     }
     showKeys()
     return root
+  }
+
+  override fun onWindowShown() {
+    super.onWindowShown()
+    if (::root.isInitialized) root.requestApplyInsets()
+  }
+
+  @Suppress("DEPRECATION")
+  private fun updateNavigationPadding(view: View) {
+    val windowInsets = view.rootWindowInsets ?: return
+    val decor = view.rootView
+    if (view.width == 0 || view.height == 0 || decor.width == 0 || decor.height == 0) return
+
+    // IME navigation controls can be drawn inside the decor, including as a
+    // caption bar. Only reserve the portion that overlaps our input view.
+    val bars = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+      val insets = windowInsets.getInsetsIgnoringVisibility(
+        WindowInsets.Type.navigationBars() or WindowInsets.Type.captionBar() or WindowInsets.Type.displayCutout()
+      )
+      Rect(insets.left, 0, insets.right, insets.bottom)
+    } else {
+      Rect(
+        windowInsets.stableInsetLeft, 0, windowInsets.stableInsetRight, windowInsets.stableInsetBottom
+      )
+    }
+    val position = IntArray(2).also(view::getLocationInWindow)
+    val decorPosition = IntArray(2).also(decor::getLocationInWindow)
+    val left = dp(6) + (decorPosition[0] + bars.left - position[0]).coerceAtLeast(0)
+    val right = dp(6) + (position[0] + view.width - (decorPosition[0] + decor.width - bars.right)).coerceAtLeast(0)
+    val bottom = dp(8) + (position[1] + view.height - (decorPosition[1] + decor.height - bars.bottom)).coerceAtLeast(0)
+    if (view.paddingLeft != left || view.paddingRight != right || view.paddingBottom != bottom) {
+      view.setPadding(left, dp(4), right, bottom)
+    }
   }
 
   override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
