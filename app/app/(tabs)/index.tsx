@@ -4,6 +4,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { ThemedView } from '@/components/ThemedView';
 import { ThemedText } from '@/components/ThemedText';
 import Header from '@/components/Header';
+import FileTransfer from '@/components/FileTransfer';
+import KeyboardSetup from '@/components/KeyboardSetup';
 import Description from '@/components/Description';
 import { useAuth } from '@/auth/AuthContext';
 import ClipboardScreen from '@/components/Clipboard';
@@ -66,7 +68,8 @@ export default function Homepage() {
   try {
    const config = { enabled: true, url: localUrl.trim().replace(/\/+$/, ''), token: localToken.trim() };
    await testLocalServer(config);
-   await setLocalServerConfig(config); setLocalConfigured(true);
+   await setLocalServerConfig(config);
+   setLocalUrl(config.url); setLocalToken(config.token); setLocalConfigured(true);
    showAlert('Connected. Reopen CloudClip once to start local sync.');
   } catch (error) { showAlert(error instanceof Error ? error.message : 'Could not reach the desktop'); }
   finally { setLocalBusy(false); }
@@ -123,6 +126,7 @@ export default function Homepage() {
 				<SafeAreaView style={styles.safeArea}>
 					<AmbientBackdrop />
 					<Header />
+					<KeyboardSetup />
 					<ThemedView style={styles.centerContainer}>
 						{(localOnly || !user) && !localConfigured ? (
 							<View>{!localOnly && <Description openLoginInitially={login === '1'} />}<ThemedView style={styles.localSetup}><ThemedText style={styles.cardTitle}>Connect to CloudClip on your Mac or Windows PC</ThemedText><Text style={styles.localHint}>Start Local network sync in the desktop app. Keep both devices on the same Wi-Fi, then enter the server URL and pairing token shown there. Your clips stay on that computer.</Text><TextInput autoCapitalize="none" autoCorrect={false} keyboardType="url" placeholder="http://192.168.1.20:8765" placeholderTextColor={t.placeholder} style={styles.localInput} value={localUrl} onChangeText={setLocalUrl} /><TextInput autoCapitalize="none" autoCorrect={false} secureTextEntry placeholder="Pairing token" placeholderTextColor={t.placeholder} style={styles.localInput} value={localToken} onChangeText={setLocalToken} /><TouchableOpacity disabled={localBusy || !localUrl.trim() || !localToken.trim()} style={[styles.saveButton, { alignSelf: 'flex-start', opacity: localUrl.trim() && localToken.trim() ? 1 : .5 }]} onPress={connectLocal}>{localBusy ? <ActivityIndicator color={t.onPrimary} /> : <Text style={styles.saveButtonText}>Connect locally</Text>}</TouchableOpacity></ThemedView></View>
@@ -130,6 +134,7 @@ export default function Homepage() {
 							<Reveal>
 							<View style={styles.workspace}>
 							{localOnly && <ThemedView style={styles.localSetup}><ThemedText style={styles.cardTitle}>Desktop connection</ThemedText><Text style={styles.localHint}>To change computers or reconnect, enter the server URL and pairing token shown in CloudClip for macOS or Windows.</Text><TextInput autoCapitalize="none" autoCorrect={false} keyboardType="url" placeholder="http://192.168.1.20:8765" placeholderTextColor={t.placeholder} style={styles.localInput} value={localUrl} onChangeText={setLocalUrl} /><TextInput autoCapitalize="none" autoCorrect={false} secureTextEntry placeholder="Pairing token" placeholderTextColor={t.placeholder} style={styles.localInput} value={localToken} onChangeText={setLocalToken} /><TouchableOpacity disabled={localBusy || !localUrl.trim() || !localToken.trim()} style={[styles.saveButton, { alignSelf: 'flex-start', opacity: localUrl.trim() && localToken.trim() ? 1 : .5 }]} onPress={connectLocal}>{localBusy ? <ActivityIndicator color={t.onPrimary} /> : <Text style={styles.saveButtonText}>Save & test connection</Text>}</TouchableOpacity></ThemedView>}
+								{localConfigured && Platform.OS !== 'web' && <FileTransfer url={localUrl} />}
 								<View style={styles.workspaceHero}>
 									<ThemedText style={styles.workspaceTitle}>Your clipboard.</ThemedText>
 									<ThemedText style={styles.workspaceSubtitle}>A place for the text you want to keep close.</ThemedText>

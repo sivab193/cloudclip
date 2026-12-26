@@ -1,3 +1,4 @@
+import { invalidateKeyboardHistory } from './keyboardNative';
 import { apiService } from './apiService';
 import { auth } from '../firebaseConfig';
 import { EmailAuthProvider, reauthenticateWithCredential } from 'firebase/auth';
@@ -100,6 +101,7 @@ const storeMasterKey = (session: AccountSession, mk: Uint8Array, keyId?: string)
     });
 
 export const lockLocal = async (): Promise<void> => {
+    invalidateKeyboardHistory();
     generation++;
     cached = null;
     await inKeyStoreOrder(clearMasterKey);

@@ -24,3 +24,25 @@ eas build --platform android --profile production
 ```
 
 See [architecture](../docs/ARCHITECTURE.md) and [Play submission](../docs/store-submission.md).
+
+## iOS development preview
+
+The Expo iOS target shares the mobile UI, encrypted storage, clipboard sync and file transfer code with Android. Run `npm run ios` on a Mac with Xcode and an iOS simulator, or build with `eas build --platform ios --profile ios-simulator` for a simulator artifact. For a physical device development preview use `eas build --platform ios --profile preview` with Apple signing and registered devices. The app requests local network access when connecting to a desktop. Verify local pairing, file picker/save, clipboard permissions and background/foreground transitions on real hardware. Before publishing universal links, configure the Apple team ID in the associated-domain file and deploy it to the regional hosts.
+
+### Android CloudClip Keyboard
+
+The Android app includes an optional system input method. Build a native Android
+development or release APK (Expo Go cannot install system keyboards). In the
+CloudClip home screen, tap **Enable keyboard**, enable CloudClip Keyboard in
+Android settings, return to CloudClip and tap **Select keyboard**.
+
+In any compatible text field, open the keyboard's **CloudClip history** panel.
+It fetches the signed-in, unlocked cloud history or the configured direct desktop
+history, and refreshes every 15 seconds while the panel is open. Tap a clip to
+insert its full text and return to typing. The keyboard picker switches to another
+installed input method. History is hidden in password and private input fields,
+and the keyboard holds the displayed history only in memory while its panel is
+open. It does not collect or sync keystrokes.
+
+For a native development build, use npm run android from this directory on a
+machine with Android Studio and the Android SDK set up.

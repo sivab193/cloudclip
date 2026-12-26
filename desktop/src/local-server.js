@@ -1,5 +1,7 @@
 const http = require('node:http');
 const os = require('node:os');
+const crypto = require('node:crypto');
+const { MAX_BODY, seal, open } = require('./file-transfer');
 
 const json = (response, status, body) => {
   response.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
@@ -24,6 +26,9 @@ class LocalClipboardServer {
     this.server = null;
     this.port = null;
     this.token = null;
+    this.fileKey = null;
+    this.incoming = null;
+    this.outgoing = null;
   }
 
   status() {
@@ -31,6 +36,7 @@ class LocalClipboardServer {
       running: Boolean(this.server),
       url: this.server ? `http://${localAddress()}:${this.port}` : null,
       port: this.port,
+      fileCode: this.server ? this.fileKey.toString('base64') : null,
       token: this.server ? this.token : null,
     };
   }
@@ -39,11 +45,21 @@ class LocalClipboardServer {
     await this.stop();
     this.port = Math.min(65535, Math.max(1024, Number(port) || 8765));
     this.token = token;
-    this.server = http.createServer((request, response) => void this.handle(request, response));
-    await new Promise((resolve, reject) => {
-      this.server.once('error', reject);
-      this.server.listen(this.port, '0.0.0.0', resolve);
-    });
+    this.fileKey = crypto.randomBytes(32);
+    const server = http.createServer((request, response) => void this.handle(request, response));
+    this.server = server;
+    try {
+      await new Promise((resolve, reject) => {
+        server.once('error', reject);
+        server.listen(this.port, '0.0.0.0', resolve);
+      });
+    } catch (error) {
+      if (this.server === server) {
+        this.server = null;
+        this.fileKey = null;
+      }
+      throw error;
+    }
     return this.status();
   }
 
@@ -52,6 +68,7 @@ class LocalClipboardServer {
     const current = this.server;
     this.server = null;
     await new Promise((resolve) => current.close(resolve));
+    this.incoming = this.outgoing = this.fileKey = null;
     return this.status();
   }
 
@@ -59,8 +76,47 @@ class LocalClipboardServer {
     return request.headers.authorization === `Bearer ${this.token}`;
   }
 
+  fileStatus() {
+    return { incoming: this.incoming?.name ?? null, outgoing: this.outgoing?.name ?? null };
+  }
+
+  queueFile(name, bytes) {
+    if (!this.server || this.outgoing) throw new Error('Start the server and clear the pending outgoing file first');
+    this.outgoing = { name, envelope: seal(this.fileKey, name, bytes, 'desktop'), id: crypto.randomUUID() };
+  }
+
+  async handleFiles(request, response) {
+    const key = this.fileKey;
+    const auth = key && crypto.createHash('sha256').update(key).digest('hex');
+    if (!auth || request.headers.authorization !== `Bearer ${auth}`) return json(response, 401, { error: 'Invalid file transfer code' });
+    if (request.method === 'GET') return this.outgoing ? json(response, 200, { id: this.outgoing.id, ...this.outgoing.envelope }) : json(response, 404, { error: 'No file waiting' });
+    if (request.method === 'DELETE') {
+      if (!this.outgoing || this.outgoing.id !== request.headers['x-file-id']) return json(response, 409, { error: 'File changed' });
+      this.outgoing = null;
+      return json(response, 200, { ok: true });
+    }
+    if (request.method !== 'POST') return json(response, 405, { error: 'Method not allowed' });
+    if (this.incoming) return json(response, 409, { error: 'Desktop must save or discard the previous file first' });
+    try {
+      const chunks = [];
+      let size = 0;
+      for await (const chunk of request) {
+        size += chunk.length;
+        if (size > MAX_BODY) return json(response, 413, { error: 'File too large' });
+        chunks.push(chunk);
+      }
+      const file = open(key, JSON.parse(Buffer.concat(chunks).toString()), 'mobile');
+      if (key !== this.fileKey || !this.server || this.incoming) return json(response, 409, { error: 'File transfer changed' });
+      this.incoming = file;
+      return json(response, 201, { ok: true });
+    } catch {
+      return json(response, 400, { error: 'Invalid encrypted file' });
+    }
+  }
+
   async handle(request, response) {
     if (request.method === 'GET' && request.url === '/health') return json(response, 200, { ok: true, name: 'CloudClip' });
+    if (request.url === '/files') return this.handleFiles(request, response);
     if (!this.authorized(request)) return json(response, 401, { error: 'Pairing token required' });
     if (request.method === 'GET' && request.url === '/clips') {
       const items = this.list().items.filter((item) => item.type === 'text').slice(0, 100).map((item) => ({ ...item, content: item.text }));

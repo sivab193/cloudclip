@@ -62,3 +62,11 @@ Development data is stored under Electron's `CloudClip` user-data directory. Pro
 
 Open **Local network sync** in the desktop app, start the server, and enter its displayed URL and pairing token in the [Android LAN APK](../docs/ANDROID-LAN-APK.md). The server runs on macOS and Windows while the desktop app stays open. Android syncs text clips only; screen captures remain on the computer. The connection uses HTTP with a bearer token, so pair only on a trusted private network.
 
+
+## Linux development preview
+
+The shared Electron desktop implementation includes Linux packaging (AppImage). On Linux, build with `npm run build:linux` or run the development app with `npm start`. Quick History uses Ctrl+Shift+V, recent clips use Ctrl+Alt+1 through Ctrl+Alt+5, and Linux startup applications are managed by the desktop environment. Global shortcuts, tray integration, and screen capture behavior should be checked under both X11 and Wayland before release.
+
+## Local encrypted file transfer
+
+Start the desktop local server in Settings. Pair the Android or iOS development app using its URL and clipboard pairing token. In the mobile file transfer card, enter the separate file transfer code. Choose a file to send to the desktop, then save it in desktop Settings. To send the other way, choose a file in desktop Settings and use Receive desktop file on the phone. Each pending file is limited to 10 MB and is cleared when the server stops.

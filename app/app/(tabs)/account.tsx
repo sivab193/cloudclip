@@ -127,14 +127,14 @@ export default function Account() {
 
     const handleSaveLocalServer = async () => {
         if (!/^https?:\/\/[^\s]+$/i.test(localUrl.trim()) || !localToken.trim()) {
-            showAlert('Enter the Mac server URL and pairing token.'); return;
+            showAlert('Enter the desktop server URL and pairing token.'); return;
         }
         setLocalBusy(true);
         try {
             const config = await setLocalServerConfig({ enabled: localEnabled, url: localUrl, token: localToken });
             await testLocalServer(config);
-            showAlert('Connected to the Mac. Reopen CloudClip to use local sync.');
-        } catch (error) { showAlert(error instanceof Error ? error.message : 'Could not reach the Mac'); }
+            showAlert('Connected to the desktop. Reopen CloudClip to use local sync.');
+        } catch (error) { showAlert(error instanceof Error ? error.message : 'Could not reach the desktop'); }
         finally { setLocalBusy(false); }
     };
 
@@ -416,9 +416,9 @@ export default function Account() {
                                 <ThemedView style={styles.containerLight}>
                                     <View style={styles.sectionHeading}><View style={styles.sectionIcon}><Ionicons name="shield-checkmark-outline" size={19} color={t.primary} /></View><View><ThemedText style={styles.sectionTitle}>Sync & security</ThemedText><Text style={styles.sectionHint}>Privacy controls for your encrypted data</Text></View></View>
                                     <View style={styles.localConnectCard}>
-                                        <View style={styles.settingRow}><View style={styles.settingTextContainer}><Text style={styles.settingTitle}>Use Mac local server</Text><Text style={styles.settingSubtitle}>Sync directly over your Wi-Fi instead of CloudClip's cloud. The Mac server must be running.</Text></View><Switch value={localEnabled} onValueChange={setLocalEnabled} /></View>
+                                        <View style={styles.settingRow}><View style={styles.settingTextContainer}><Text style={styles.settingTitle}>Use desktop local server</Text><Text style={styles.settingSubtitle}>Sync directly over your Wi-Fi instead of CloudClip's cloud. The desktop server must be running.</Text></View><Switch value={localEnabled} onValueChange={setLocalEnabled} /></View>
                                         <Text style={styles.fieldLabel}>SERVER URL</Text><TextInput autoCapitalize="none" autoCorrect={false} keyboardType="url" placeholder="http://192.168.1.20:8765" placeholderTextColor={t.placeholder} style={styles.inputLight} value={localUrl} onChangeText={setLocalUrl} />
-                                        <Text style={[styles.fieldLabel, { marginTop: 14 }]}>PAIRING TOKEN</Text><TextInput autoCapitalize="none" autoCorrect={false} secureTextEntry placeholder="Paste the token shown on your Mac" placeholderTextColor={t.placeholder} style={styles.inputLight} value={localToken} onChangeText={setLocalToken} />
+                                        <Text style={[styles.fieldLabel, { marginTop: 14 }]}>PAIRING TOKEN</Text><TextInput autoCapitalize="none" autoCorrect={false} secureTextEntry placeholder="Paste the token shown on your desktop" placeholderTextColor={t.placeholder} style={styles.inputLight} value={localToken} onChangeText={setLocalToken} />
                                         <TouchableOpacity disabled={localBusy} style={styles.buttonPrimary} onPress={handleSaveLocalServer}>{localBusy ? <ActivityIndicator color={t.onPrimary} /> : <Text style={styles.buttonPrimaryText}>Save & test connection</Text>}</TouchableOpacity>
                                     </View>
                                     <View style={styles.settingRow}>

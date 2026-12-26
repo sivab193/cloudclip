@@ -1,7 +1,9 @@
 const path = require('node:path');
 const crypto = require('node:crypto');
+const fs = require('node:fs/promises');
+const { MAX_FILE } = require('./file-transfer');
 const {
-  app, BrowserWindow, ClipboardItem, Menu, Notification, Tray, clipboard, desktopCapturer,
+  app, BrowserWindow, dialog, ClipboardItem, Menu, Notification, Tray, clipboard, desktopCapturer,
   globalShortcut, ipcMain, nativeImage, nativeTheme, screen, shell,
 } = require('electron');
 const { HistoryStore, hash } = require('./history-store');
@@ -19,6 +21,9 @@ let localServer;
 let localServerToken;
 let quickHistoryRegistered = false;
 const isWindows = process.platform === 'win32';
+const isMac = process.platform === 'darwin';
+const isLinux = process.platform === 'linux';
+if (isLinux) app.commandLine.appendSwitch('enable-features', 'GlobalShortcutsPortal');
 const quickHistoryShortcut = isWindows ? 'Super+V' : 'CommandOrControl+Shift+V';
 const APP_URL = 'https://us.cclip.cc';
 
@@ -30,12 +35,13 @@ function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1040, height: 720, minWidth: 760, minHeight: 540,
     title: 'CloudClip', backgroundColor: nativeTheme.shouldUseDarkColors ? '#10151b' : '#f6f5f1',
-    ...(isWindows ? {} : { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 18, y: 18 } }),
+    ...(isMac ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 18, y: 18 } } : {}),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true },
   });
   mainWindow.loadFile(path.join(__dirname, 'index.html'));
+  mainWindow.on('closed', () => { mainWindow = null; });
   mainWindow.on('close', (event) => {
-    if (!app.isQuitting) { event.preventDefault(); mainWindow.hide(); }
+    if (!app.isQuitting && (!isLinux || tray)) { event.preventDefault(); mainWindow.hide(); }
   });
 }
 
@@ -100,7 +106,7 @@ function rebuildTrayMenu() {
   if (!tray || !store) return;
   const recent = store.list().items.slice(0, 5).map((item, index) => ({
     label: `${index + 1}. ${item.type === 'text' ? item.text.replace(/\s+/g, ' ').slice(0, 38) : `Screen capture · ${new Date(item.createdAt).toLocaleTimeString()}`}`,
-    accelerator: `${isWindows ? 'Control+Alt' : 'CommandOrControl'}+${index + 1}`,
+    accelerator: `${isMac ? 'CommandOrControl' : 'Control+Alt'}+${index + 1}`,
     click: () => copyItem(item.id),
   }));
   tray.setContextMenu(Menu.buildFromTemplate([
@@ -131,7 +137,7 @@ function registerShortcuts() {
   globalShortcut.register('CommandOrControl+Shift+4', captureRegion);
   globalShortcut.register('CommandOrControl+Shift+5', captureScreen);
   for (let index = 0; index < 5; index++) {
-    if (!isWindows) globalShortcut.register(`CommandOrControl+${index + 1}`, () => void copyRecent(index));
+    if (isMac) globalShortcut.register(`CommandOrControl+${index + 1}`, () => void copyRecent(index));
     globalShortcut.register(`Control+Alt+${index + 1}`, () => void copyRecent(index));
   }
 }
@@ -205,7 +211,7 @@ async function captureWindow() {
     windowPicker = new BrowserWindow({
       width: 820, height: 620, minWidth: 560, minHeight: 420,
       title: 'Choose a window', backgroundColor: nativeTheme.shouldUseDarkColors ? '#10151b' : '#f6f5f1',
-      ...(isWindows ? {} : { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 18, y: 18 } }), alwaysOnTop: true,
+      ...(isMac ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 18, y: 18 } } : {}), alwaysOnTop: true,
       webPreferences: { preload: path.join(__dirname, 'window-picker-preload.js'), contextIsolation: true, sandbox: true },
     });
     windowPicker.on('closed', () => {
@@ -245,7 +251,7 @@ async function captureRegion() {
       webPreferences: { preload: path.join(__dirname, 'overlay-preload.js'), contextIsolation: true, sandbox: true },
     });
     overlay.capturePayload = { image: source.thumbnail, display };
-    if (!isWindows) overlay.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    if (isMac) overlay.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
     await overlay.loadFile(path.join(__dirname, 'overlay.html'));
     overlay.webContents.send('capture:trigger');
     overlayWindows.push(overlay);
@@ -274,9 +280,31 @@ function registerIpc() {
   ipcMain.handle('storage:open', async () => (await shell.openPath(store.root)) === '');
   ipcMain.handle('settings:update', (_event, settings) => {
     const result = store.updateSettings(settings);
-    app.setLoginItemSettings({ openAtLogin: result.launchAtLogin, openAsHidden: true });
+    if (!isLinux) app.setLoginItemSettings({ openAtLogin: result.launchAtLogin, openAsHidden: true });
     broadcast();
     return result;
+  });
+  ipcMain.handle('files:status', () => localServer.fileStatus());
+  ipcMain.handle('files:send', async () => {
+    const choice = await dialog.showOpenDialog(mainWindow, { properties: ['openFile'] });
+    if (choice.canceled) return false;
+    const file = choice.filePaths[0];
+    if ((await fs.stat(file)).size > MAX_FILE) throw new Error('File exceeds 10 MB');
+    localServer.queueFile(path.basename(file), await fs.readFile(file));
+    return true;
+  });
+  ipcMain.handle('files:save', async () => {
+    const file = localServer.incoming;
+    if (!file) return false;
+    const choice = await dialog.showSaveDialog(mainWindow, { defaultPath: file.name });
+    if (choice.canceled) return false;
+    await fs.writeFile(choice.filePath, file.bytes);
+    if (localServer.incoming === file) localServer.incoming = null;
+    return true;
+  });
+  ipcMain.handle('files:discard', (_event, direction) => {
+    if (direction === 'incoming') localServer.incoming = null;
+    if (direction === 'outgoing') localServer.outgoing = null;
   });
   ipcMain.handle('local-server:status', () => localServer.status());
   ipcMain.handle('local-server:start', async (_event, port) => {
@@ -290,7 +318,7 @@ function registerIpc() {
   ipcMain.handle('capture:window', captureWindow);
   ipcMain.handle('capture:screen', captureScreen);
   ipcMain.handle('window:show', () => { showWindow(); return true; });
-  ipcMain.handle('window:hide', () => { mainWindow?.hide(); return true; });
+  ipcMain.handle('window:hide', () => { if (isLinux && !tray) mainWindow?.minimize(); else mainWindow?.hide(); return true; });
   ipcMain.handle('sync:send', async (_event, id) => {
     const item = store.list().items.find((candidate) => candidate.id === id);
     if (!item) return { ok: false, message: 'Clip no longer exists.' };
@@ -336,7 +364,7 @@ function registerIpc() {
 }
 
 function installMenu() {
-  if (isWindows) return Menu.setApplicationMenu(null);
+  if (!isMac) return Menu.setApplicationMenu(null);
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { role: 'appMenu', submenu: [{ role: 'about' }, { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' }] },
     { label: 'Clip', submenu: [
@@ -362,14 +390,19 @@ app.whenReady().then(() => {
   registerIpc();
   installMenu();
   createWindow();
-  tray = new Tray(menuBarIcon());
-  tray.setToolTip('CloudClip — local clipboard history');
-  tray.on('click', toggleWindow);
-  rebuildTrayMenu();
+  try {
+    tray = new Tray(menuBarIcon());
+    tray.setToolTip('CloudClip — local clipboard history');
+    tray.on('click', toggleWindow);
+    rebuildTrayMenu();
+  } catch (error) {
+    if (!isLinux) throw error;
+    tray = null;
+  }
   startClipboardMonitor();
   registerShortcuts();
 });
 
 app.on('activate', () => showWindow());
 app.on('before-quit', () => { app.isQuitting = true; clearInterval(pollTimer); globalShortcut.unregisterAll(); void localServer?.stop(); closeOverlays(); closeWindowPicker(); });
-app.on('window-all-closed', () => { /* menu-bar utility remains available */ });
+app.on('window-all-closed', () => { if (isLinux && !tray) app.quit(); });

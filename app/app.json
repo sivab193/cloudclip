@@ -17,6 +17,11 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.cloudclip",
+      "infoPlist": {
+        "NSLocalNetworkUsageDescription": "CloudClip connects to your paired desktop to transfer clips and encrypted files over your local network.",
+        "NSAppTransportSecurity": { "NSAllowsLocalNetworking": true },
+        "ITSAppUsesNonExemptEncryption": true
+      },
       "associatedDomains": [
         "applinks:in.cclip.cc",
         "applinks:us.cclip.cc"

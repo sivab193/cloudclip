@@ -1,17 +1,18 @@
 {
   "name": "cloudclip-desktop",
   "version": "1.2.0",
-  "description": "Local-first CloudClip clipboard history and screen capture for macOS and Windows",
+  "description": "Local-first CloudClip clipboard history and screen capture for macOS, Windows and Linux",
   "author": "siv19.dev",
   "main": "src/main.js",
   "type": "commonjs",
   "scripts": {
     "start": "electron .",
     "test": "node --test test/*.test.js",
-    "check": "node --check src/main.js && node --check src/preload.js && node --check src/history-store.js && node --check src/local-server.js && node --check src/renderer.js && node --check src/overlay.js && node --check src/window-picker-preload.js && node --check src/window-picker.js",
+    "check": "node --check src/main.js && node --check src/preload.js && node --check src/history-store.js && node --check src/local-server.js && node --check src/file-transfer.js && node --check src/renderer.js && node --check src/overlay.js && node --check src/window-picker-preload.js && node --check src/window-picker.js",
     "build:mac": "electron-builder --mac dmg zip",
     "build:dir": "electron-builder --dir",
-    "build:win": "electron-builder --win nsis zip"
+    "build:win": "electron-builder --win nsis zip",
+    "build:linux": "electron-builder --linux AppImage"
   },
   "devDependencies": {
     "electron": "45.5.0",
@@ -48,6 +49,11 @@
         "nsis",
         "zip"
       ]
+    },
+    "linux": {
+      "icon": "../app/assets/images/icon.png",
+      "category": "Utility",
+      "target": ["AppImage"]
     },
     "dmg": {
       "sign": false

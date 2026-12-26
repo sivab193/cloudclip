@@ -1,3 +1,4 @@
+import { invalidateKeyboardHistory } from '@/service/keyboardNative';
 import React, { createContext, useState, useEffect, useContext, ReactNode, useRef } from 'react';
 import { User, onAuthStateChanged, signOut } from 'firebase/auth';
 import { auth } from '../firebaseConfig';
@@ -49,6 +50,7 @@ const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
       const current = ++generation.current;
+      invalidateKeyboardHistory();
       socketService.disconnect();
       setUser(nextUser);
       setAuthReady(true);

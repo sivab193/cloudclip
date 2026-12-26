@@ -1,3 +1,4 @@
+import { invalidateKeyboardHistory } from './keyboardNative';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { CustomClipboard } from './models';
 
@@ -10,6 +11,7 @@ export const getLocalServerConfig = async (): Promise<LocalServerConfig> => {
 };
 export const setLocalServerConfig = async (config: LocalServerConfig) => {
   const normalized = { ...config, url: config.url.trim().replace(/\/+$/, ''), token: config.token.trim() };
+  invalidateKeyboardHistory();
   await AsyncStorage.setItem(KEY, JSON.stringify(normalized));
   return normalized;
 };
@@ -18,7 +20,7 @@ const request = async (config: LocalServerConfig, path: string, init?: RequestIn
   const timeout = setTimeout(() => controller.abort(), 7000);
   try {
     const response = await fetch(`${config.url}${path}`, { ...init, signal: controller.signal, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.token}`, ...(init?.headers || {}) } });
-    if (!response.ok) throw new Error(response.status === 401 ? 'Pairing token was rejected' : `Mac returned ${response.status}`);
+    if (!response.ok) throw new Error(response.status === 401 ? 'Pairing token was rejected' : `Desktop returned ${response.status}`);
     return response;
   } finally { clearTimeout(timeout); }
 };

@@ -35,6 +35,9 @@ export default function SiteFooter({ contained = false }: { contained?: boolean 
         <Pressable accessibilityRole="link" accessibilityLabel="siv19.dev (opens in a new tab)" onPress={() => openExternal('https://siv19.dev/')} style={styles.linkHit}>
           <Text style={styles.link}>siv19.dev</Text>
         </Pressable>
+        <Pressable accessibilityRole="link" accessibilityLabel="Music (opens in a new tab)" onPress={() => openExternal('https://music.siv19.dev/')} style={styles.linkHit}>
+          <Text style={styles.link}>Music</Text>
+        </Pressable>
         <View style={styles.socials}>
         {creatorLinks.map(({ label, url, icon }) =>
           <Pressable key={label} accessibilityRole="link" accessibilityLabel={`${label} (opens in a new tab)`} onPress={() => openExternal(url)} style={styles.iconHit}>

@@ -1,5 +1,20 @@
 # CloudClip
 
+## Static product website
+
+The main `cclip.cc` website explains the CloudClip apps, local pairing, existing cloud sync, and planned features. It is plain HTML and CSS with no Firebase, account, database, or API dependency. It does not store clips or perform synchronization itself. The Android and macOS apps can pair directly on a reachable local network without a cloud account; the older regional cloud sync flow remains account based.
+
+Build and host the contents of `app/dist` on any static host:
+
+```sh
+cd app
+npm run build:web
+```
+
+For local preview, run a static file server from `app/dist` (for example, `python -m http.server 8000`). To publish to the configured Cloudflare Worker, run `npm run cf:deploy` from `app` with Wrangler authentication. The Worker serves static assets and the existing macOS download; no environment variables are needed for the product website.
+
+The Expo app and backend remain in the repository for their separate releases. The paragraphs below describe those application features rather than the static product website.
+
 CloudClip is a quiet place to keep useful text and share it through private, expiring links. The [web app](https://cclip.cc) is available now. Local-first macOS and Windows apps are available in [`desktop/`](desktop/README.md); download builds from the [latest GitHub Release](https://github.com/sivab193/cloudclip/releases/latest). iOS and Linux apps remain on the roadmap.
 
 The website has an [About page](https://cclip.cc/about), a [privacy policy](https://cclip.cc/privacy), and an account-free sharing flow. CloudClip is built in the open by [siv19.dev](https://siv19.dev/); the site footer also links to [GitHub](https://github.com/sivab193), [LinkedIn](https://www.linkedin.com/in/sivab193/), and [Instagram](https://www.instagram.com/siv19.dev/). The source repository is [sivab193/cloudclip](https://github.com/sivab193/cloudclip).
