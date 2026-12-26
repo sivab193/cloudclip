@@ -317,6 +317,7 @@ class CloudClipKeyboardService : InputMethodService() {
         textSize = 9f
         setTextColor(palette.muted)
         includeFontPadding = false
+        elevation = dp(2).toFloat()
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
       }, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply {
         topMargin = dp(3)
