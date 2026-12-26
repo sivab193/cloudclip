@@ -1,10 +1,10 @@
 # Regional deployment
 
-CloudClip runs two independent data regions behind one public gateway.
+The regional account-based CloudClip architecture supports two independent data regions. The `cclip.cc` static product website points users to native downloads and the regional web app. The Android/desktop LAN release does not contact a regional backend for clipboard or encrypted file transfer.
 
 | Surface | URL | Backend | Database |
 | --- | --- | --- | --- |
-| Gateway | `https://cclip.cc` | Health checks only | None |
+| Product website | `https://cclip.cc` | Static Cloudflare Worker | None |
 | India (coming soon) | `https://in.cclip.cc` | `https://api.in.cclip.cc` | India MongoDB cluster |
 | United States | `https://us.cclip.cc` | `https://api-us.cclip.cc` | US MongoDB cluster |
 
@@ -16,7 +16,7 @@ Authentication is shared through one Firebase project, so the same email and pas
 
 Store the US MongoDB URL and Firebase Admin credentials in `backend/.env` on the US Mac mini. Store the India MongoDB URL and a separately issued Firebase Admin credential in `backend/.env` on the India server. These files are ignored by Git and are consumed by Docker Compose; never put MongoDB or Firebase Admin credentials in Vercel.
 
-Vercel receives only public `EXPO_PUBLIC_*` values. Create three projects from the `app` root:
+Regional Expo web deployments receive only public `EXPO_PUBLIC_*` values. Configure the regional projects from the `app` root; the former Expo gateway configuration is retained for development and is separate from the current static product website:
 
 - Gateway: `EXPO_PUBLIC_DEPLOYMENT_MODE=gateway`, `EXPO_PUBLIC_WEB_URL=https://cclip.cc`.
 - India (coming soon): `EXPO_PUBLIC_DEPLOYMENT_MODE=regional`, `EXPO_PUBLIC_API_URL=https://api.in.cclip.cc`, `EXPO_PUBLIC_WEB_URL=https://in.cclip.cc`.

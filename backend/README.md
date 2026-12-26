@@ -2,6 +2,8 @@
 
 Node 22, Express 5, Socket.io, Mongoose and Firebase Admin's modular API.
 
+This API powers regional account-based encrypted text history and sharing. The GitHub Android app pairs directly with the Windows/macOS desktop server for clipboard history, the keyboard's suggestion row and encrypted file transfers. Those local APIs are implemented in `desktop/src/local-server.js` and do not require deploying this backend.
+
 ```sh
 npm ci
 cp .env.example .env

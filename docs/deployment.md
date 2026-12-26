@@ -4,13 +4,13 @@
 
 The `cloudclip-web` Worker is connected to this repository. Production, Previews Base, and any already-created Preview must use `app` as the root directory and `npm run build:web` as the build command. Production deploys with `npx wrangler deploy`; preview builds use Cloudflare's preview command. Existing Previews retain a copy of their build settings when Previews Base changes, so update their settings too. The PR Preview settings were corrected on 2026-12-05 after builds attempted `npm run build` from the repository root.
 
-Expo statically renders the web routes during the build without needing Firebase credentials. Browser sign-in still requires the real `EXPO_PUBLIC_FIREBASE_*` public configuration in the Cloudflare build variables before a production deployment. A successful static export alone does not establish that authentication works in the deployed browser.
+`npm run build:web` builds the static product website from `app/web/` into `app/dist/`, without Firebase credentials. Its Android download uses the single stable GitHub latest-release APK URL. The regional Expo sign-in/share experience is a separate build and requires the real `EXPO_PUBLIC_FIREBASE_*` public configuration.
 
-The release architecture is one independent Node + Redis + MongoDB stack per data region, with the gateway and regional web exports on Vercel. See [regional deployment](REGIONAL-DEPLOYMENT.md) for the active hostnames and environment split.
+The regional architecture is one independent Node + Redis + MongoDB stack per data region, with regional Expo web exports on their own hosts. See [regional deployment](REGIONAL-DEPLOYMENT.md) for the hostnames and environment split. The static product website runs on Cloudflare Workers. The GitHub Android and desktop release is independent of the regional infrastructure.
 
 ## Current verification
 
-The Vercel gateway and US build are live. The India deployment is prepared but remains a coming-soon region and is not selectable. Public custom domains and API health checks must succeed before treating any region as live. This repository cannot prove that production credentials have been rotated.
+The public website is the Cloudflare-hosted product/download page. The regional US app and API must be checked for availability before treating the account-based cloud flow as live; India remains a coming-soon region and is not selectable. The LAN clipboard, keyboard and encrypted file transfer features require only the Android and desktop apps on a reachable private network.
 
 ## Configure
 
@@ -18,7 +18,7 @@ The Vercel gateway and US build are live. The India deployment is prepared but r
 2. Configure a separate `backend/.env` on each server. Supply only that region's `MONGODB_URI`, Firebase service-account fields, regional `CADDY_HOST`, and allowed gateway/regional origins. Rotate any previously exposed service-account key.
 3. Route `api.in.cclip.cc` and `api-us.cclip.cc` to their respective backends using Cloudflare Tunnel or HTTPS ingress. Keep Node, Redis, and MongoDB private.
 4. Add `cclip.cc`, `in.cclip.cc`, and `us.cclip.cc` to Firebase authorized domains and enable Email/Password authentication.
-5. Configure the three Vercel projects with the public values described in [regional deployment](REGIONAL-DEPLOYMENT.md).
+5. Configure the regional Expo web projects with the public values described in [regional deployment](REGIONAL-DEPLOYMENT.md). The Cloudflare static product website requires no regional configuration.
 6. Configure the EAS production environment with the Firebase public-app values. Production API/web origins are also set explicitly in `app/eas.json`; review them if hosting changes.
 
 ## Backend release
