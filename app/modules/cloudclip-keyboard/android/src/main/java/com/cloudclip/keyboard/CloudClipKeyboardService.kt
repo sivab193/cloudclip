@@ -2,20 +2,28 @@ package com.cloudclip.keyboard
 
 import android.app.KeyguardManager
 import android.content.Intent
-import android.graphics.Color
+import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.graphics.Rect
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.inputmethodservice.InputMethodService
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.text.InputType
 import android.text.TextUtils
+import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -28,30 +36,70 @@ import com.facebook.react.jstasks.HeadlessJsTaskContext
 import org.json.JSONArray
 
 class CloudClipKeyboardService : InputMethodService() {
+  private enum class Page { LETTERS, SYMBOLS, MORE_SYMBOLS, EMOJI, NUMBER, PHONE }
+  private enum class Shift { OFF, ON, LOCKED }
+  private enum class HistoryMode { CLOSED, STRIP, GRID }
+  private enum class KeyStyle { LETTER, NUMBER, ACTION, TOOLBAR, ACCENT }
+
+  private data class Key(
+    val label: String,
+    val weight: Float = 1f,
+    val style: KeyStyle = KeyStyle.LETTER,
+    val description: String = label,
+    val longPress: (() -> Unit)? = null,
+    val repeat: Boolean = false,
+    val action: () -> Unit,
+  )
+
+  private data class Clip(val content: String, val deviceName: String)
+
   private val main = Handler(Looper.getMainLooper())
   private lateinit var root: LinearLayout
-  private var historyVisible = false
-  private var shifted = false
-  private var symbols = false
-  private var moreSymbols = false
+  private lateinit var palette: KeyboardPalette
+  private var keyboardRows: LinearLayout? = null
+  private var historyPanel: LinearLayout? = null
+  private var historyScroll: View? = null
+  private var page = Page.LETTERS
+  private var shift = Shift.OFF
+  private var lastShiftTap = 0L
   private var sensitive = true
-  private var historyRows: LinearLayout? = null
-  private var status: TextView? = null
+  private var historyMode = HistoryMode.CLOSED
+  private var clips: List<Clip> = emptyList()
+  private var historyStatus = "loading"
+  private var historyLoading = false
   private var startupListener: ReactInstanceEventListener? = null
-  private val refresh = Runnable { if (historyVisible) requestHistory() }
+  private var repeatingKey: View? = null
+
+  private val repeatBackspace = object : Runnable {
+    override fun run() {
+      val key = repeatingKey
+      if (key == null || !key.isAttachedToWindow || !key.isPressed) {
+        stopRepeating()
+        return
+      }
+      backspace()
+      main.postDelayed(this, 65)
+    }
+  }
+
+  private val refresh = Runnable {
+    if (historyMode != HistoryMode.CLOSED) requestHistory()
+  }
+
   private val timeout = Runnable {
-    if (historyVisible) {
+    if (historyMode != HistoryMode.CLOSED) {
       KeyboardHistory.close()
-      KeyboardHistory.open { result, entries -> renderHistory(result, entries) }
-      renderHistory("error", JSONArray())
+      KeyboardHistory.open(::receiveHistory)
+      receiveHistory("error", JSONArray())
     }
   }
 
   override fun onCreateInputView(): View {
+    palette = KeyboardPalette.from(resources.configuration)
     root = LinearLayout(this).apply {
       orientation = LinearLayout.VERTICAL
       setPadding(dp(6), dp(4), dp(6), dp(8))
-      setBackgroundColor(Color.rgb(16, 21, 27))
+      setBackgroundColor(palette.background)
       setOnApplyWindowInsetsListener { view, insets ->
         view.post { updateNavigationPadding(view) }
         insets
@@ -61,7 +109,7 @@ class CloudClipKeyboardService : InputMethodService() {
         view.post { updateNavigationPadding(view) }
       }
     }
-    showKeys()
+    renderKeyboard()
     return root
   }
 
@@ -114,68 +162,349 @@ class CloudClipKeyboardService : InputMethodService() {
       )) || (inputClass == InputType.TYPE_CLASS_NUMBER && variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD) ||
       ((info?.imeOptions ?: 0) and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
     closeHistory()
-    shifted = false
-    symbols = inputClass == InputType.TYPE_CLASS_NUMBER || inputClass == InputType.TYPE_CLASS_PHONE
-    moreSymbols = false
-    if (::root.isInitialized) showKeys()
+    stopRepeating()
+    page = when (inputClass) {
+      InputType.TYPE_CLASS_PHONE -> Page.PHONE
+      InputType.TYPE_CLASS_NUMBER, InputType.TYPE_CLASS_DATETIME -> Page.NUMBER
+      else -> Page.LETTERS
+    }
+    shift = if (page == Page.LETTERS && !sensitive && (info?.initialCapsMode ?: 0) != 0) Shift.ON else Shift.OFF
+    lastShiftTap = 0L
+    if (::root.isInitialized) {
+      palette = KeyboardPalette.from(resources.configuration)
+      root.setBackgroundColor(palette.background)
+      renderKeyboard()
+    }
+  }
+
+  override fun onConfigurationChanged(newConfig: Configuration) {
+    super.onConfigurationChanged(newConfig)
+    if (::root.isInitialized) {
+      palette = KeyboardPalette.from(newConfig)
+      root.setBackgroundColor(palette.background)
+      renderKeyboard()
+    }
   }
 
   override fun onFinishInputView(finishingInput: Boolean) {
     closeHistory()
+    stopRepeating()
     super.onFinishInputView(finishingInput)
   }
 
   override fun onWindowHidden() {
     closeHistory()
-    if (::root.isInitialized) showKeys()
+    stopRepeating()
+    if (::root.isInitialized) renderKeyboard()
     super.onWindowHidden()
   }
 
   override fun onDestroy() {
     closeHistory()
+    stopRepeating()
     super.onDestroy()
   }
 
   private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
-  private fun keyBackground(color: Int) = GradientDrawable().apply {
-    setColor(color)
-    cornerRadius = dp(8).toFloat()
-  }
+  private val landscape get() = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+  private val keyHeight get() = if (landscape) 35 else 47
+  private val toolbarHeight get() = if (landscape) 32 else 39
+  private val numberHeight get() = if (landscape) 30 else 37
 
-  private fun button(label: String, action: () -> Unit): TextView = TextView(this).apply {
-    text = label
-    textSize = 16f
-    gravity = android.view.Gravity.CENTER
-    setTextColor(Color.rgb(237, 243, 249))
-    background = keyBackground(Color.rgb(40, 52, 73))
+  private fun rounded(fill: Int, radius: Int, stroke: Int? = null): GradientDrawable =
+    GradientDrawable().apply {
+      setColor(fill)
+      cornerRadius = dp(radius).toFloat()
+      if (stroke != null) setStroke(dp(1), stroke)
+    }
+
+  private fun pressedBackground(fill: Int, radius: Int, stroke: Int? = null) =
+    RippleDrawable(ColorStateList.valueOf(palette.ripple), rounded(fill, radius, stroke), null)
+
+  private fun key(spec: Key): TextView = TextView(this).apply {
+    text = spec.label
+    textSize = when (spec.label) {
+      "⌫", "⇧", "⇪", "☺", "←", "→", "↻" -> 19f
+      else -> when (spec.style) {
+        KeyStyle.LETTER -> 22f
+        KeyStyle.NUMBER -> 17f
+        KeyStyle.ACTION, KeyStyle.ACCENT -> 15f
+        KeyStyle.TOOLBAR -> 13f
+      }
+    }
+    gravity = Gravity.CENTER
+    includeFontPadding = false
+    setSingleLine(true)
+    ellipsize = TextUtils.TruncateAt.END
+    setPadding(dp(2), 0, dp(2), 0)
+    typeface = Typeface.create(if (spec.style == KeyStyle.LETTER) "sans-serif" else "sans-serif-medium", Typeface.NORMAL)
+    val fill = when (spec.style) {
+      KeyStyle.LETTER -> palette.key
+      KeyStyle.NUMBER, KeyStyle.ACTION -> palette.action
+      KeyStyle.TOOLBAR -> palette.surface
+      KeyStyle.ACCENT -> palette.selected
+    }
+    setTextColor(if (spec.style == KeyStyle.ACCENT) palette.selectedText else palette.text)
+    background = pressedBackground(fill, if (spec.style == KeyStyle.TOOLBAR) 12 else 9)
     isClickable = true
     isFocusable = true
-    contentDescription = when (label) {
-      "⌫" -> "Backspace"
-      "⇧" -> "Shift"
-      "⇧ On" -> "Shift on"
-      else -> label
+    contentDescription = spec.description
+    setOnClickListener {
+      performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+      spec.action()
     }
-    setOnClickListener { action() }
+    when {
+      spec.repeat -> {
+        setOnLongClickListener {
+          performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+          stopRepeating()
+          repeatingKey = this
+          backspace()
+          main.postDelayed(repeatBackspace, 80)
+          true
+        }
+        setOnTouchListener { _, event ->
+          if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
+            stopRepeating()
+          }
+          false
+        }
+      }
+      spec.longPress != null -> setOnLongClickListener {
+        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        spec.longPress.invoke()
+        true
+      }
+    }
   }
 
-  private fun row(vararg keys: Pair<String, () -> Unit>) {
-    val line = LinearLayout(this)
-    keys.forEach { (label, action) ->
-      val weight = if (label == "Space") 4f else 1f
-      line.addView(button(label, action), LinearLayout.LayoutParams(0, dp(44), weight).apply {
-        setMargins(dp(2), dp(2), dp(2), dp(2))
-      })
+  private fun row(parent: LinearLayout, height: Int, specs: List<Key>, inset: Int = 0) {
+    val line = LinearLayout(this).apply {
+      orientation = LinearLayout.HORIZONTAL
+      setPadding(dp(inset), 0, dp(inset), 0)
     }
-    root.addView(line)
+    for (spec in specs) {
+      val params = LinearLayout.LayoutParams(0, dp(height), spec.weight).apply {
+        setMargins(dp(2), dp(2), dp(2), dp(2))
+      }
+      line.addView(key(spec), params)
+    }
+    parent.addView(line, LinearLayout.LayoutParams(-1, -2))
+  }
+
+  private fun toolbarKey(label: String, weight: Float = 1f, description: String = label, selected: Boolean = false, action: () -> Unit) =
+    Key(label, weight, if (selected) KeyStyle.ACCENT else KeyStyle.TOOLBAR, description, action = action)
+
+  private fun renderKeyboard() {
+    if (!::root.isInitialized) return
+    stopRepeating()
+    root.removeAllViews()
+    keyboardRows = null
+    historyPanel = null
+    historyScroll = null
+    renderToolbar()
+
+    if (historyMode != HistoryMode.CLOSED) {
+      historyPanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+      root.addView(historyPanel, LinearLayout.LayoutParams(-1, -2))
+      renderHistoryPanel()
+    }
+
+    if (historyMode != HistoryMode.GRID) {
+      keyboardRows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+      root.addView(keyboardRows, LinearLayout.LayoutParams(-1, -2))
+      renderKeys()
+    }
+  }
+
+  private fun renderToolbar() {
+    val switch = toolbarKey("Switch", 1.15f, "Switch keyboard") { picker() }
+    val specs = when (historyMode) {
+      HistoryMode.CLOSED -> {
+        val cursor = listOf(
+          toolbarKey("←", 0.75f, "Move cursor left") { cursor(KeyEvent.KEYCODE_DPAD_LEFT) },
+          toolbarKey("→", 0.75f, "Move cursor right") { cursor(KeyEvent.KEYCODE_DPAD_RIGHT) },
+          switch,
+        )
+        if (sensitive) cursor
+        else listOf(toolbarKey("Clipboard", 2.2f, "Show shared clipboard history", true) { openHistory(HistoryMode.STRIP) }) + cursor
+      }
+      HistoryMode.STRIP -> listOf(
+        toolbarKey("Hide clips", 1.5f) { hideHistory() },
+        toolbarKey("All clips", 1.5f, "Expand shared clipboard history", true) { openHistory(HistoryMode.GRID) },
+        toolbarKey("↻", 0.65f, "Refresh shared clipboard") { requestHistory() },
+        switch,
+      )
+      HistoryMode.GRID -> listOf(
+        toolbarKey("Keys", 1.45f, "Return to typing with clipboard strip", true) { openHistory(HistoryMode.STRIP) },
+        toolbarKey("Hide clips", 1.45f) { hideHistory() },
+        toolbarKey("↻", 0.65f, "Refresh shared clipboard") { requestHistory() },
+        switch,
+      )
+    }
+    row(root, toolbarHeight, specs)
+  }
+
+  private fun renderKeys() {
+    val parent = keyboardRows ?: return
+    stopRepeating()
+    parent.removeAllViews()
+    when (page) {
+      Page.LETTERS -> renderLetters(parent)
+      Page.SYMBOLS, Page.MORE_SYMBOLS -> renderSymbols(parent)
+      Page.EMOJI -> renderEmoji(parent)
+      Page.NUMBER, Page.PHONE -> renderNumberPad(parent)
+    }
+  }
+
+  private fun character(value: String, style: KeyStyle = KeyStyle.LETTER) = Key(value, style = style) { type(value) }
+
+  private fun renderLetters(parent: LinearLayout) {
+    row(parent, numberHeight, "1234567890".map { character(it.toString(), KeyStyle.NUMBER) })
+
+    fun letters(value: String) = value.map { letter ->
+      character(if (shift == Shift.OFF) letter.toString() else letter.uppercaseChar().toString())
+    }
+
+    row(parent, keyHeight, letters("qwertyuiop"))
+    row(parent, keyHeight, letters("asdfghjkl"), inset = 17)
+    val shiftLabel = if (shift == Shift.LOCKED) "⇪" else "⇧"
+    val shiftDescription = when (shift) {
+      Shift.OFF -> "Shift"
+      Shift.ON -> "Shift on"
+      Shift.LOCKED -> "Caps lock on"
+    }
+    val shiftKey = Key(
+      shiftLabel, 1.4f, if (shift == Shift.OFF) KeyStyle.ACTION else KeyStyle.ACCENT,
+      shiftDescription,
+      longPress = {
+        shift = if (shift == Shift.LOCKED) Shift.OFF else Shift.LOCKED
+        lastShiftTap = 0
+        renderKeys()
+      },
+    ) { toggleShift() }
+    row(parent, keyHeight, listOf(shiftKey) + letters("zxcvbnm") + deleteKey(1.4f))
+    renderBottomRow(parent, "?123", Page.SYMBOLS)
+  }
+
+  private fun renderSymbols(parent: LinearLayout) {
+    val more = page == Page.MORE_SYMBOLS
+    val lines = if (more) {
+      listOf("1234567890", "[]{}<>^~`", "_=\\|*€£¥", ".,:;!?")
+    } else {
+      listOf("1234567890", "@#\$%&-+()", "!?/:;'\"", "_=\\|*<>")
+    }
+    lines.forEachIndexed { index, letters ->
+      val specs = letters.map { character(it.toString(), if (index == 0) KeyStyle.NUMBER else KeyStyle.LETTER) }
+      if (index == lines.lastIndex) {
+        val swap = Key(if (more) "1/2" else "2/2", 1.25f, KeyStyle.ACTION, "More symbols") {
+          changePage(if (more) Page.SYMBOLS else Page.MORE_SYMBOLS)
+        }
+        row(parent, keyHeight, listOf(swap) + specs + deleteKey(1.25f))
+      } else {
+        row(parent, if (index == 0) numberHeight else keyHeight, specs)
+      }
+    }
+    renderBottomRow(parent, "ABC", Page.LETTERS)
+  }
+
+  private fun renderEmoji(parent: LinearLayout) {
+    val groups = listOf(
+      listOf("😊", "😂", "❤️", "👍", "🙌", "🙏", "🎉", "🔥"),
+      listOf("😀", "😍", "🥰", "😎", "🤔", "😅", "😭", "✨"),
+      listOf("👌", "👋", "🤝", "💪", "👏", "🤞", "💯", "✅"),
+      listOf("🌟", "🚀", "💡", "📌", "📎", "📱", "💻", "🌍"),
+    )
+    groups.forEach { group -> row(parent, keyHeight, group.map { character(it) }) }
+    row(parent, keyHeight, listOf(
+      Key("ABC", 1.3f, KeyStyle.ACTION, "Alphabet keyboard") { changePage(Page.LETTERS) },
+      Key("?123", 1.3f, KeyStyle.ACTION, "Symbols keyboard") { changePage(Page.SYMBOLS) },
+      spaceKey(3f),
+      deleteKey(1.2f),
+      enterKey(1.5f),
+    ))
+  }
+
+  private fun renderNumberPad(parent: LinearLayout) {
+    for (digits in listOf("123", "456", "789")) {
+      row(parent, keyHeight, digits.map { character(it.toString()) })
+    }
+    if (page == Page.PHONE) {
+      row(parent, keyHeight, listOf(
+        character("*"),
+        Key("0", longPress = { type("+") }) { type("0") },
+        character("#"),
+        deleteKey(),
+      ))
+    } else {
+      row(parent, keyHeight, listOf(character("-"), character("0"), character("."), deleteKey()))
+    }
+    row(parent, keyHeight, listOf(
+      Key("ABC", 1f, KeyStyle.ACTION, "Alphabet keyboard") { changePage(Page.LETTERS) },
+      enterKey(2f),
+    ))
+  }
+
+  private fun renderBottomRow(parent: LinearLayout, label: String, destination: Page) {
+    row(parent, keyHeight, listOf(
+      Key(label, 1.25f, KeyStyle.ACTION, if (destination == Page.LETTERS) "Alphabet keyboard" else "Symbols keyboard") { changePage(destination) },
+      Key("☺", 0.9f, KeyStyle.ACTION, "Emoji keyboard") { changePage(Page.EMOJI) },
+      character(",", KeyStyle.ACTION),
+      spaceKey(4.2f),
+      character(".", KeyStyle.ACTION),
+      enterKey(1.45f),
+    ))
+  }
+
+  private fun spaceKey(weight: Float) = Key("Space", weight, KeyStyle.LETTER, "Space", longPress = { picker() }) { type(" ") }
+  private fun deleteKey(weight: Float = 1f) = Key("⌫", weight, KeyStyle.ACTION, "Backspace", repeat = true) { backspace() }
+
+  private fun enterKey(weight: Float): Key {
+    val info = currentInputEditorInfo
+    val action = (info?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION
+    val noEnterAction = ((info?.imeOptions ?: 0) and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0
+    val label = if (noEnterAction) "Enter" else info?.actionLabel?.toString()?.takeIf { it.isNotBlank() } ?: when (action) {
+      EditorInfo.IME_ACTION_GO -> "Go"
+      EditorInfo.IME_ACTION_SEARCH -> "Search"
+      EditorInfo.IME_ACTION_SEND -> "Send"
+      EditorInfo.IME_ACTION_NEXT -> "Next"
+      EditorInfo.IME_ACTION_DONE -> "Done"
+      EditorInfo.IME_ACTION_PREVIOUS -> "Prev"
+      else -> "Enter"
+    }
+    return Key(label, weight, KeyStyle.ACCENT, label) { enter() }
+  }
+
+  private fun changePage(next: Page) {
+    page = next
+    lastShiftTap = 0L
+    renderKeys()
+  }
+
+  private fun toggleShift() {
+    val now = SystemClock.uptimeMillis()
+    shift = when {
+      shift == Shift.LOCKED -> Shift.OFF
+      now - lastShiftTap < 350 && lastShiftTap != 0L -> Shift.LOCKED
+      shift == Shift.ON -> Shift.OFF
+      else -> Shift.ON
+    }
+    lastShiftTap = if (shift == Shift.LOCKED) 0L else now
+    renderKeys()
   }
 
   private fun type(text: String) {
     currentInputConnection?.commitText(text, 1)
-    if (shifted && !symbols) {
-      shifted = false
-      showKeys()
+    lastShiftTap = 0L
+    if (page == Page.LETTERS && shift == Shift.ON && text.any { it.isLetter() }) {
+      shift = Shift.OFF
+      renderKeys()
     }
+  }
+
+  private fun stopRepeating() {
+    repeatingKey = null
+    main.removeCallbacks(repeatBackspace)
   }
 
   private fun backspace() {
@@ -184,15 +513,22 @@ class CloudClipKeyboardService : InputMethodService() {
     else if (!connection.deleteSurroundingTextInCodePoints(1, 0)) connection.deleteSurroundingText(1, 0)
   }
 
+  private fun cursor(code: Int) {
+    currentInputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+    currentInputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+  }
+
   private fun enter() {
     val info = currentInputEditorInfo
     val action = (info?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION
     val noEnterAction = ((info?.imeOptions ?: 0) and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0
-    if (!noEnterAction && action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED) {
-      currentInputConnection?.performEditorAction(action)
-    } else {
-      currentInputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
-      currentInputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
+    val connection = currentInputConnection ?: return
+    if (!noEnterAction && info?.actionLabel != null && info.actionId != 0) {
+      connection.performEditorAction(info.actionId)
+    } else if (!noEnterAction && action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED) {
+      connection.performEditorAction(action)
+    } else if (!connection.commitText("\n", 1)) {
+      cursor(KeyEvent.KEYCODE_ENTER)
     }
   }
 
@@ -200,104 +536,172 @@ class CloudClipKeyboardService : InputMethodService() {
     (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
   }
 
-  private fun showKeys() {
+  private fun openHistory(mode: HistoryMode) {
+    if (sensitive || mode == HistoryMode.CLOSED) return
+    val opening = historyMode == HistoryMode.CLOSED
+    historyMode = mode
+    if (opening) {
+      historyStatus = "loading"
+      clips = emptyList()
+      KeyboardHistory.open(::receiveHistory)
+    }
+    renderKeyboard()
+    if (opening) requestHistory()
+  }
+
+  private fun hideHistory() {
     closeHistory()
-    root.removeAllViews()
-    val toolbar = if (sensitive) arrayOf("Switch keyboard" to { picker() })
-      else arrayOf("CloudClip history" to { showHistory() }, "Switch keyboard" to { picker() })
-    row(*toolbar)
-    val lines = when {
-      !symbols -> listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
-      moreSymbols -> listOf("[]{}<>^~`", "_=\\|*€£¥", ".,:;!?")
-      else -> listOf("1234567890", "@#\$%&-+()", "!?.,:;/'\"")
-    }
-    lines.forEachIndexed { index, letters ->
-      val keys = letters.map { character ->
-        val label = if (shifted && !symbols) character.uppercase() else character.toString()
-        label to { type(label) }
-      }.toMutableList()
-      if (index == 2) {
-        if (symbols) {
-          keys.add(0, (if (moreSymbols) "1/2" else "2/2") to { moreSymbols = !moreSymbols; showKeys() })
-        } else {
-          keys.add(0, (if (shifted) "⇧ On" else "⇧") to { shifted = !shifted; showKeys() })
-        }
-        keys.add("⌫" to { backspace() })
-      }
-      row(*keys.toTypedArray())
-    }
-    row(
-      (if (symbols) "ABC" else "?123") to { symbols = !symbols; moreSymbols = false; shifted = false; showKeys() },
-      "," to { type(",") }, "Space" to { type(" ") }, "." to { type(".") }, "Enter" to { enter() }
-    )
+    renderKeyboard()
   }
 
-  private fun showHistory() {
-    if (sensitive) return
-    historyVisible = true
-    root.removeAllViews()
-    row("ABC" to { showKeys() }, "Refresh" to { requestHistory() }, "Switch" to { picker() })
-    status = TextView(this).apply {
-      setTextColor(Color.rgb(180, 196, 214))
-      textSize = 13f
+  private fun renderHistoryPanel() {
+    val panel = historyPanel ?: return
+    val x = (historyScroll as? HorizontalScrollView)?.scrollX ?: 0
+    val y = (historyScroll as? ScrollView)?.scrollY ?: 0
+    panel.removeAllViews()
+    historyScroll = null
+    val message = when (historyStatus) {
+      "ready" -> if (clips.isEmpty()) "No shared clips yet." else if (historyMode == HistoryMode.STRIP) "Recent clips · tap to paste" else "Shared history · ${clips.size} clips"
+      "locked" -> "Pair a desktop or unlock CloudClip to see your clips."
+      "error" -> "Couldn't refresh shared clips. Tap refresh to retry."
+      else -> "Loading shared clips…"
+    }
+    val status = TextView(this).apply {
+      text = message
+      textSize = 12f
+      setTextColor(palette.muted)
+      setPadding(dp(7), dp(5), dp(7), dp(4))
       accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-      setPadding(dp(8), dp(8), dp(8), dp(8))
     }
-    root.addView(status)
-    val scroll = ScrollView(this)
-    historyRows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-    scroll.addView(historyRows)
-    root.addView(scroll, LinearLayout.LayoutParams(-1, dp(200)))
-    KeyboardHistory.open { result, entries -> renderHistory(result, entries) }
-    requestHistory()
-  }
+    panel.addView(status, LinearLayout.LayoutParams(-1, -2))
 
-  private fun renderHistory(result: String, entries: JSONArray) {
-    if (!historyVisible) return
-    detachStartupListener()
-    main.removeCallbacks(timeout)
-    main.removeCallbacks(refresh)
-    val list = historyRows ?: return
-    list.removeAllViews()
-    status?.text = when (result) {
-      "ready" -> if (entries.length() == 0) "No shared clips yet." else "Tap a clip to paste"
-      "locked" -> "Open CloudClip to sign in or unlock your history."
-      else -> "Could not load history. Check your connection and refresh."
-    }
-    if (result == "ready") {
-      for (index in 0 until entries.length()) {
-        val clip = entries.optJSONObject(index) ?: continue
-        val content = clip.optString("content")
-        val device = clip.optString("deviceName", "CloudClip")
-        val preview = content.take(180) + if (content.length > 180) "…" else ""
-        val item = button("$preview\n${device.take(60)}") {
-          if (historyVisible && !sensitive && currentInputConnection?.commitText(content, 1) == true) showKeys()
-        }.apply {
-          gravity = android.view.Gravity.CENTER_VERTICAL
-          maxLines = 3
-          ellipsize = TextUtils.TruncateAt.END
-          setPadding(dp(12), dp(7), dp(12), dp(7))
-        }
-        list.addView(item, LinearLayout.LayoutParams(-1, dp(64)).apply { setMargins(dp(2), dp(2), dp(2), dp(4)) })
-      }
-      main.postDelayed(refresh, 15000)
-    }
-    if (result == "locked") {
-      list.addView(button("Open CloudClip") {
+    if (historyStatus == "ready" && clips.isNotEmpty()) {
+      if (historyMode == HistoryMode.STRIP) renderClipStrip(panel, x)
+      else renderClipGrid(panel, y)
+    } else if (historyStatus == "locked") {
+      row(panel, toolbarHeight, listOf(toolbarKey("Open CloudClip", selected = true) {
         packageManager.getLaunchIntentForPackage(packageName)?.let {
           startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
-      }, LinearLayout.LayoutParams(-1, dp(48)))
+      }))
     }
   }
 
+  private fun renderClipStrip(panel: LinearLayout, previousX: Int) {
+    val height = if (landscape) 56 else 69
+    val scroll = HorizontalScrollView(this).apply {
+      isHorizontalScrollBarEnabled = false
+      clipToPadding = false
+      setPadding(dp(2), 0, dp(2), dp(3))
+    }
+    val cards = LinearLayout(this)
+    for (clip in clips) {
+      val params = LinearLayout.LayoutParams(dp(152), dp(height - 5)).apply {
+        setMargins(dp(2), dp(1), dp(2), dp(1))
+      }
+      cards.addView(clipCard(clip, compact = true), params)
+    }
+    scroll.addView(cards)
+    panel.addView(scroll, LinearLayout.LayoutParams(-1, dp(height)))
+    historyScroll = scroll
+    scroll.post { scroll.scrollTo(previousX, 0) }
+  }
+
+  private fun renderClipGrid(panel: LinearLayout, previousY: Int) {
+    val scroll = ScrollView(this).apply {
+      isFillViewport = false
+      setPadding(dp(2), 0, dp(2), dp(3))
+    }
+    val cards = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+    for (pair in clips.chunked(2)) {
+      val line = LinearLayout(this)
+      for (clip in pair) {
+        val params = LinearLayout.LayoutParams(0, dp(88), 1f).apply {
+          setMargins(dp(3), dp(3), dp(3), dp(3))
+        }
+        line.addView(clipCard(clip, compact = false), params)
+      }
+      if (pair.size == 1) line.addView(View(this), LinearLayout.LayoutParams(0, dp(88), 1f))
+      cards.addView(line, LinearLayout.LayoutParams(-1, -2))
+    }
+    scroll.addView(cards)
+    val height = if (landscape) 150 else (resources.configuration.screenHeightDp * 0.36).toInt().coerceIn(190, 290)
+    panel.addView(scroll, LinearLayout.LayoutParams(-1, dp(height)))
+    historyScroll = scroll
+    scroll.post { scroll.scrollTo(0, previousY) }
+  }
+
+  private fun clipCard(clip: Clip, compact: Boolean): LinearLayout = LinearLayout(this).apply {
+    orientation = LinearLayout.VERTICAL
+    setPadding(dp(10), dp(7), dp(10), dp(7))
+    background = pressedBackground(palette.surface, 11, palette.outline)
+    val preview = clip.content.take(if (compact) 80 else 180)
+    val previewText = TextView(this@CloudClipKeyboardService).apply {
+      text = preview
+      textSize = if (compact) 13f else 15f
+      setTextColor(palette.text)
+      maxLines = if (compact) 2 else 3
+      ellipsize = TextUtils.TruncateAt.END
+      includeFontPadding = false
+    }
+    addView(previewText, LinearLayout.LayoutParams(-1, 0, 1f))
+    val device = TextView(this@CloudClipKeyboardService).apply {
+      text = clip.deviceName
+      textSize = 10.5f
+      setTextColor(palette.muted)
+      setSingleLine(true)
+      ellipsize = TextUtils.TruncateAt.END
+      includeFontPadding = false
+    }
+    addView(device, LinearLayout.LayoutParams(-1, -2))
+    isClickable = true
+    isFocusable = true
+    contentDescription = "Paste ${preview.take(100)} from ${clip.deviceName}"
+    setOnClickListener {
+      if (historyMode != HistoryMode.CLOSED && !sensitive && clip in clips) {
+        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        if (currentInputConnection?.commitText(clip.content, 1) == true) {
+          val resetShift = page == Page.LETTERS && shift == Shift.ON
+          if (resetShift) shift = Shift.OFF
+          if (historyMode == HistoryMode.GRID) openHistory(HistoryMode.STRIP)
+          else if (resetShift) renderKeys()
+        }
+      }
+    }
+  }
+
+  private fun receiveHistory(result: String, entries: JSONArray) {
+    if (historyMode == HistoryMode.CLOSED) return
+    detachStartupListener()
+    main.removeCallbacks(timeout)
+    main.removeCallbacks(refresh)
+    historyLoading = false
+    val next = if (result == "ready") {
+      (0 until entries.length()).mapNotNull { index ->
+        val entry = entries.optJSONObject(index) ?: return@mapNotNull null
+        val content = entry.optString("content")
+        if (content.isEmpty()) null else Clip(content, entry.optString("deviceName", "CloudClip"))
+      }
+    } else emptyList()
+    if (historyStatus != result || clips != next) {
+      historyStatus = result
+      clips = next
+      renderHistoryPanel()
+    }
+    if (result == "ready") main.postDelayed(refresh, 15000)
+  }
+
   private fun requestHistory() {
-    if (!historyVisible || sensitive) return
+    if (historyMode == HistoryMode.CLOSED || sensitive || historyLoading) return
     main.removeCallbacks(refresh)
     main.removeCallbacks(timeout)
     detachStartupListener()
-    historyRows?.removeAllViews()
-    status?.text = "Loading shared history…"
+    historyLoading = true
+    // Keep the existing cards visible during a successful periodic refresh.
+    if (clips.isEmpty() && historyStatus != "loading") {
+      historyStatus = "loading"
+      renderHistoryPanel()
+    }
     val id = KeyboardHistory.begin()
     val host = (application as ReactApplication).reactHost
     if (host == null) {
@@ -346,13 +750,16 @@ class CloudClipKeyboardService : InputMethodService() {
   }
 
   private fun closeHistory() {
-    historyVisible = false
+    historyMode = HistoryMode.CLOSED
     main.removeCallbacks(refresh)
     main.removeCallbacks(timeout)
     detachStartupListener()
     KeyboardHistory.close()
-    historyRows?.removeAllViews()
-    historyRows = null
-    status = null
+    clips = emptyList()
+    historyStatus = "loading"
+    historyLoading = false
+    historyPanel?.removeAllViews()
+    historyPanel = null
+    historyScroll = null
   }
 }

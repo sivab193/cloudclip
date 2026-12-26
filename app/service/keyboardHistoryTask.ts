@@ -18,7 +18,7 @@ export async function refreshKeyboardHistory({ requestId }: { requestId: string 
       const entries = await getLocalClips(local);
       const current = await getLocalServerConfig();
       if (JSON.stringify(current) !== JSON.stringify(local)) return publish('locked');
-      return publish('ready', entries.slice(0, 100).map(({ content, deviceName }) => ({ content, deviceName })));
+      return publish('ready', entries.slice(0, 100).map(({ content, deviceName }) => ({ content, deviceName: deviceName || 'Paired desktop' })));
     }
     if (localOnly) return publish('locked');
     await auth.authStateReady();

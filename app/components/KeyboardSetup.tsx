@@ -24,7 +24,7 @@ export default function KeyboardSetup() {
   return (
     <View style={styles.card}>
       <Text style={styles.title}>CloudClip Keyboard</Text>
-      <Text style={styles.description}>Access shared clips using the keyboard's history button. Enable the keyboard in Android settings, then select it. Typed text is never collected or synced by the keyboard.</Text>
+      <Text style={styles.description}>Enable and select CloudClip Keyboard, then tap Clipboard above the keys to see recent shared clips while typing. Open All clips for the full history. Typed text is never collected or synced by the keyboard.</Text>
       <View style={styles.actions}>
         <TouchableOpacity accessibilityRole="button" style={styles.button} onPress={() => nativeKeyboard.openSettings()}>
           <Text style={{ color: theme.onPrimary, fontWeight: '700' }}>{enabled ? 'Keyboard settings' : 'Enable keyboard'}</Text>

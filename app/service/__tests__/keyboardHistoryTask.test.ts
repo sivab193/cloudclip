@@ -68,3 +68,11 @@ it('uses paired desktop history without requiring a cloud account', async () => 
   expect(apiService.getClipboards).not.toHaveBeenCalled();
   expect(publish).toHaveBeenCalledWith(request.requestId, 'ready', JSON.stringify([{ content: 'local text', deviceName: 'Desktop' }]));
 });
+
+it('labels direct desktop clips when the local server does not include a device name', async () => {
+  const config = { enabled: true, url: 'http://desktop:8765', token: 'pair' };
+  jest.mocked(getLocalServerConfig).mockResolvedValue(config);
+  jest.mocked(getLocalClips).mockResolvedValue([{ ...clip('local clip'), deviceName: '' }]);
+  await refreshKeyboardHistory(request);
+  expect(publish).toHaveBeenCalledWith(request.requestId, 'ready', JSON.stringify([{ content: 'local clip', deviceName: 'Paired desktop' }]));
+});

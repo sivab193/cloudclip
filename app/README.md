@@ -36,13 +36,15 @@ development or release APK (Expo Go cannot install system keyboards). In the
 CloudClip home screen, tap **Enable keyboard**, enable CloudClip Keyboard in
 Android settings, return to CloudClip and tap **Select keyboard**.
 
-In any compatible text field, open the keyboard's **CloudClip history** panel.
+In any compatible text field, tap **Clipboard** above the keys to browse recent
+shared clips while typing, or **All clips** to open the full scrollable history.
 It fetches the signed-in, unlocked cloud history or the configured direct desktop
-history, and refreshes every 15 seconds while the panel is open. Tap a clip to
-insert its full text and return to typing. The keyboard picker switches to another
-installed input method. History is hidden in password and private input fields,
-and the keyboard holds the displayed history only in memory while its panel is
-open. It does not collect or sync keystrokes.
+history and refreshes every 15 seconds while open. Tap a clip to insert its full
+text. The keyboard includes a number row, symbol and emoji pages, shift and caps
+lock, cursor controls, and long-press backspace. The keyboard picker switches to
+another installed input method. History is hidden in password and private input
+fields, and displayed history is held only in memory while its panel is open.
+The keyboard does not collect or sync keystrokes.
 
 For a native development build, use npm run android from this directory on a
 machine with Android Studio and the Android SDK set up.
