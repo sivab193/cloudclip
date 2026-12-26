@@ -28,4 +28,8 @@ The APK is at `app/android/app/build/outputs/apk/release/app-release.apk`. Its A
 3. Install and open the APK on Android. Enter the **Server URL** and **Pairing token** shown by the desktop app, then select **Connect locally**.
 4. Reopen Android CloudClip once after pairing. The history screen can save, copy, and delete desktop clips. The **Desktop connection** card lets you change computers later.
 
+## Transfer encrypted files
+
+In desktop Settings, find **Encrypted file transfer** and enter its separate transfer code in the Android file transfer card. To send from Android, choose a file and save the pending incoming file in desktop Settings. To send from desktop, choose a file in Settings, then tap **Receive desktop file** on Android and select Documents or another writable folder. The file is cleared from the outgoing queue after Android saves it and confirms receipt. The limit is 10 MiB (10,485,760 bytes) per file.
+
 The local server uses HTTP with a bearer pairing token. Text is not end-to-end encrypted over this LAN connection. Only use a trusted private network. The Android app keeps the server URL and token in its app storage; clearing the Android app's data removes them. Stop the desktop server when pairing is no longer needed.

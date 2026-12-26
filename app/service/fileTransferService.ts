@@ -6,8 +6,13 @@ export const MAX_FILE = 10 * 1024 * 1024;
 const validName = (name: unknown): name is string => typeof name === 'string' && name.length > 0 && name.length <= 255 && !/[\\/\x00-\x1f<>:"|?*]/.test(name) && !/^\.+$/.test(name);
 
 export function fileClient(url: string, code: string) {
-  const key = base64.decode(code.trim());
-  if (key.length !== 32) throw new Error('Enter the file transfer code shown on desktop');
+  const normalizedCode = code.trim();
+  const codeMessage = 'Enter the complete file transfer code shown in desktop CloudClip Settings';
+  if (!/^[A-Za-z0-9+/]{43}=$/.test(normalizedCode)) throw new Error(codeMessage);
+  let key: Uint8Array;
+  try { key = base64.decode(normalizedCode); }
+  catch { throw new Error(codeMessage); }
+  if (key.length !== 32) throw new Error(codeMessage);
   const auth = bytesToHex(sha256(key));
   const request = async (method: string, path = '/files', body?: string, id?: string) => {
     const controller = new AbortController();

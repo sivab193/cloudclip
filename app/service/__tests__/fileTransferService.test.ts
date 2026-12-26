@@ -40,6 +40,8 @@ test('rejects oversized files, unsafe names, bad codes, and tampered ciphertext'
   await expect(client.send('large.bin', new Uint8Array(MAX_FILE + 1))).rejects.toThrow('10 MB');
   await expect(client.send('../unsafe', bytes)).rejects.toThrow('Invalid filename');
   expect(() => fileClient('http://desktop:8765', 'AAAA')).toThrow('file transfer code');
+  expect(() => fileClient('http://desktop:8765', code.slice(0, -1))).toThrow('complete file transfer code');
+  expect(() => fileClient('http://desktop:8765', `${code.slice(0, -2)}B=`)).toThrow('complete file transfer code');
   expect(mockFetch).not.toHaveBeenCalled();
   const envelope = seal(key, 'file.bin', Buffer.from(bytes), 'desktop');
   const damaged = Buffer.from(envelope.wrapped, 'base64');

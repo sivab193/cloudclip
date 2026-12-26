@@ -35,7 +35,8 @@ export default function Homepage() {
  const [localUrl, setLocalUrl] = useState('');
  const [localToken, setLocalToken] = useState('');
  const [localBusy, setLocalBusy] = useState(false);
- const [localConfigured, setLocalConfigured] = useState(false);
+ const [configuredLocalUrl, setConfiguredLocalUrl] = useState('');
+ const localConfigured = Boolean(configuredLocalUrl);
  const { user } = useAuth();
  const { width } = useWindowDimensions();
  const wide = width >= 860;
@@ -55,7 +56,7 @@ export default function Homepage() {
   setLegacyPromptVisible(false);
  }, [user?.uid]);
  useEffect(() => () => { if (alertTimer.current) clearTimeout(alertTimer.current); }, []);
- useEffect(() => { void getLocalServerConfig().then(config => { setLocalUrl(config.url); setLocalToken(config.token); setLocalConfigured(Boolean(config.enabled && config.url && config.token)); }); }, []);
+ useEffect(() => { void getLocalServerConfig().then(config => { setLocalUrl(config.url); setLocalToken(config.token); setConfiguredLocalUrl(config.enabled && config.token ? config.url : ''); }); }, []);
  useEffect(() => {
   if (!legacyPromptShownRef.current && clipboardEntries.some(entry => entry.legacy)) {
    legacyPromptShownRef.current = true;
@@ -69,7 +70,7 @@ export default function Homepage() {
    const config = { enabled: true, url: localUrl.trim().replace(/\/+$/, ''), token: localToken.trim() };
    await testLocalServer(config);
    await setLocalServerConfig(config);
-   setLocalUrl(config.url); setLocalToken(config.token); setLocalConfigured(true);
+   setLocalUrl(config.url); setLocalToken(config.token); setConfiguredLocalUrl(config.url);
    showAlert('Connected. Reopen CloudClip once to start local sync.');
   } catch (error) { showAlert(error instanceof Error ? error.message : 'Could not reach the desktop'); }
   finally { setLocalBusy(false); }
@@ -134,7 +135,7 @@ export default function Homepage() {
 							<Reveal>
 							<View style={styles.workspace}>
 							{localOnly && <ThemedView style={styles.localSetup}><ThemedText style={styles.cardTitle}>Desktop connection</ThemedText><Text style={styles.localHint}>To change computers or reconnect, enter the server URL and pairing token shown in CloudClip for macOS or Windows.</Text><TextInput autoCapitalize="none" autoCorrect={false} keyboardType="url" placeholder="http://192.168.1.20:8765" placeholderTextColor={t.placeholder} style={styles.localInput} value={localUrl} onChangeText={setLocalUrl} /><TextInput autoCapitalize="none" autoCorrect={false} secureTextEntry placeholder="Pairing token" placeholderTextColor={t.placeholder} style={styles.localInput} value={localToken} onChangeText={setLocalToken} /><TouchableOpacity disabled={localBusy || !localUrl.trim() || !localToken.trim()} style={[styles.saveButton, { alignSelf: 'flex-start', opacity: localUrl.trim() && localToken.trim() ? 1 : .5 }]} onPress={connectLocal}>{localBusy ? <ActivityIndicator color={t.onPrimary} /> : <Text style={styles.saveButtonText}>Save & test connection</Text>}</TouchableOpacity></ThemedView>}
-								{localConfigured && Platform.OS !== 'web' && <FileTransfer url={localUrl} />}
+								{localConfigured && Platform.OS !== 'web' && <FileTransfer key={configuredLocalUrl} url={configuredLocalUrl} />}
 								<View style={styles.workspaceHero}>
 									<ThemedText style={styles.workspaceTitle}>Your clipboard.</ThemedText>
 									<ThemedText style={styles.workspaceSubtitle}>A place for the text you want to keep close.</ThemedText>

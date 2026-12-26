@@ -31,7 +31,15 @@ export default function FileTransfer({ url }: { url: string }) {
   const receive = () => run(async () => {
     const client = fileClient(url, code);
     const file = await client.receive();
-    const directory = await Directory.pickDirectoryAsync();
+    let directory: Directory;
+    try { directory = await Directory.pickDirectoryAsync(); }
+    catch (error) {
+      if (error instanceof Error && /cancelled by the user/i.test(error.message)) {
+        setMessage('Save cancelled. The file is still waiting on the desktop.');
+        return;
+      }
+      throw error;
+    }
     if (directory.list().some(item => item.name === file.name)) throw new Error('A file with that name already exists. Choose another folder.');
     const destination = directory.createFile(file.name, 'application/octet-stream');
     try { destination.write(file.bytes); }
@@ -42,8 +50,8 @@ export default function FileTransfer({ url }: { url: string }) {
   });
   return <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border }]}>
     <Text style={[styles.title, { color: t.text }]}>Encrypted file transfer</Text>
-    <Text style={{ color: t.textMuted }}>Send or receive one file at a time, up to 10 MB. Enter the code in desktop Settings.</Text>
-    <TextInput value={code} onChangeText={setCode} secureTextEntry autoCapitalize="none" autoCorrect={false} placeholder="File transfer code" placeholderTextColor={t.placeholder} style={[styles.input, { color: t.text, borderColor: t.border }]} />
+    <Text style={{ color: t.textMuted }}>Send or receive one file at a time, up to 10 MB. Enter the full file transfer code from desktop Settings. To receive a file, choose Documents or another writable folder.</Text>
+    <TextInput value={code} onChangeText={value => { setCode(value); setMessage(''); }} editable={!busy} secureTextEntry autoCapitalize="none" autoCorrect={false} placeholder="File transfer code" accessibilityLabel="File transfer code" placeholderTextColor={t.placeholder} style={[styles.input, { color: t.text, borderColor: t.border }]} />
     <Button title="Choose and send file" onPress={send} disabled={busy || !code.trim()} />
     <Button title="Receive desktop file" onPress={receive} disabled={busy || !code.trim()} />
     <Text accessibilityLiveRegion="polite" style={{ color: t.text }}>{busy ? 'Working…' : message}</Text>
