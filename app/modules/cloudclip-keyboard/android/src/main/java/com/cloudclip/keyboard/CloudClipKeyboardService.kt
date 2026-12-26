@@ -57,7 +57,8 @@ class CloudClipKeyboardService : InputMethodService() {
         insets
       }
       addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
-        updateNavigationPadding(view)
+        // A padding change during layout can clip a row in the IME window.
+        view.post { updateNavigationPadding(view) }
       }
     }
     showKeys()
@@ -71,6 +72,7 @@ class CloudClipKeyboardService : InputMethodService() {
 
   @Suppress("DEPRECATION")
   private fun updateNavigationPadding(view: View) {
+    if (!view.isAttachedToWindow) return
     val windowInsets = view.rootWindowInsets ?: return
     val decor = view.rootView
     if (view.width == 0 || view.height == 0 || decor.width == 0 || decor.height == 0) return
@@ -78,7 +80,7 @@ class CloudClipKeyboardService : InputMethodService() {
     // IME navigation controls can be drawn inside the decor, including as a
     // caption bar. Only reserve the portion that overlaps our input view.
     val bars = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-      val insets = windowInsets.getInsetsIgnoringVisibility(
+      val insets = windowInsets.getInsets(
         WindowInsets.Type.navigationBars() or WindowInsets.Type.captionBar() or WindowInsets.Type.displayCutout()
       )
       Rect(insets.left, 0, insets.right, insets.bottom)
@@ -94,6 +96,8 @@ class CloudClipKeyboardService : InputMethodService() {
     val bottom = dp(8) + (position[1] + view.height - (decorPosition[1] + decor.height - bars.bottom)).coerceAtLeast(0)
     if (view.paddingLeft != left || view.paddingRight != right || view.paddingBottom != bottom) {
       view.setPadding(left, dp(4), right, bottom)
+      // The input window must expand instead of squeezing its fixed-height rows.
+      decor.requestLayout()
     }
   }
 
