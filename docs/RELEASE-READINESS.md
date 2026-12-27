@@ -4,6 +4,8 @@ This is a historical release-candidate snapshot, not a current production status
 
 ## Current GitHub releases
 
+[CloudClip v1.3.2](https://github.com/sivab193/cloudclip/releases/tag/v1.3.2) is the latest release, including one signed universal Android APK, Windows installer and ZIP, and macOS arm64 DMG and ZIP. It incorporates automatic clipboard suggestions and prefix completion. The [release build](https://github.com/sivab193/cloudclip/actions/runs/52046679905) passed all automated checks. The signed release APK (versionCode `100013`) installed on the Android emulator and completed a matching suggestion with the local server integration fixture. The packaged Windows ZIP and executable version were checked; this laptop's Application Control policy prevented launching the new portable executable. The macOS packaging job passed.
+
 The public [CloudClip v1.3.1 release](https://github.com/sivab193/cloudclip/releases/tag/v1.3.1) includes one universal signed Android APK, a Windows installer and ZIP, and a macOS arm64 DMG and ZIP. The Android APK includes the system keyboard and encrypted LAN file transfer. Version 1.3.1 was installed on an Android emulator as an upgrade, and invalid-code validation, cancelled-save recovery, a retry using the saved desktop connection, and SHA-256 file integrity were verified. The previous 1.3.0 build was also tested with encrypted transfers in both directions at the 10 MiB limit. Public GitHub distribution and Google Play submission have independent readiness requirements; the historical EAS findings below apply to the earlier Play candidate.
 
 ## Keyboard suggestion build verification
@@ -16,7 +18,7 @@ The signed [Android test build](https://github.com/sivab193/cloudclip/actions/ru
 - The final layout was checked in light and dark modes, with gesture and three-button navigation.
 - All 79 app tests and all 7 desktop tests passed, along with app type-checking, the static website build and native Kotlin compilation.
 
-This is a signed test artifact. The [latest published release](https://github.com/sivab193/cloudclip/releases/latest) is tracked separately from test builds.
+This signed test artifact preceded the public v1.3.2 release.
 
 ## Verified locally
 
