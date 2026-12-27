@@ -12,6 +12,11 @@ on:
         required: false
         default: false
         type: boolean
+      store_packages:
+        description: Build Google Play AAB and Microsoft Store MSIX artifacts from main
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -22,7 +27,7 @@ concurrency:
 
 jobs:
   windows:
-    if: ${{ !inputs.apk_only }}
+    if: ${{ !inputs.apk_only && !inputs.store_packages }}
     runs-on: windows-latest
     defaults:
       run:
@@ -66,8 +71,38 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "Failed to upload $($asset.Name)" }
           }
 
+  windows-store:
+    if: ${{ inputs.store_packages }}
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run check
+      - name: Build and validate MSIX
+        env:
+          STORE_IDENTITY_NAME: ${{ vars.STORE_IDENTITY_NAME }}
+          STORE_PUBLISHER: ${{ vars.STORE_PUBLISHER }}
+          STORE_PUBLISHER_DISPLAY_NAME: ${{ vars.STORE_PUBLISHER_DISPLAY_NAME }}
+        run: npm run build:store
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: CloudClip-Windows-MSIX
+          path: desktop/dist/store/*.msix
+          if-no-files-found: error
+
   macos:
-    if: ${{ !inputs.apk_only }}
+    if: ${{ !inputs.apk_only && !inputs.store_packages }}
     runs-on: macos-latest
     defaults:
       run:
@@ -109,7 +144,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ inputs.apk_only && github.sha || inputs.tag }}
+          ref: ${{ (inputs.apk_only || inputs.store_packages) && github.sha || inputs.tag }}
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 22
@@ -141,15 +176,30 @@ jobs:
           ./gradlew :app:assembleRelease --no-daemon
           cp app/build/outputs/apk/release/app-release.apk ../CloudClip-LAN-android.apk
       - name: Attach Android APK to the release
-        if: ${{ !inputs.apk_only }}
+        if: ${{ !inputs.apk_only && !inputs.store_packages }}
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.tag }}
         run: gh release upload "$RELEASE_TAG" CloudClip-LAN-android.apk
       - name: Upload signed test APK
-        if: ${{ inputs.apk_only }}
+        if: ${{ inputs.apk_only || inputs.store_packages }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: CloudClip-LAN-android
           path: app/CloudClip-LAN-android.apk
+          if-no-files-found: error
+      - name: Build signed Google Play bundle
+        if: ${{ inputs.store_packages }}
+        run: |
+          cd android
+          ./gradlew :app:bundleRelease --no-daemon
+          cp app/build/outputs/bundle/release/app-release.aab ../CloudClip-android.aab
+          cd ..
+          jarsigner -verify CloudClip-android.aab
+      - name: Upload Google Play AAB
+        if: ${{ inputs.store_packages }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: CloudClip-Google-Play-AAB
+          path: app/CloudClip-android.aab
           if-no-files-found: error

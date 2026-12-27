@@ -12,6 +12,7 @@
     "build:mac": "electron-builder --mac dmg zip",
     "build:dir": "electron-builder --dir",
     "build:win": "electron-builder --win nsis zip",
+    "build:store": "pwsh -NoProfile -File scripts/build-msix.ps1",
     "build:linux": "electron-builder --linux AppImage"
   },
   "devDependencies": {
