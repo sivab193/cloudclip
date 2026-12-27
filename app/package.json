@@ -2,6 +2,7 @@
   "name": "cloudclip-app",
   "main": "index.js",
   "version": "1.3.2",
+  "license": "MIT",
   "scripts": {
     "start": "expo start",
     "android": "expo run:android",

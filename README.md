@@ -1,5 +1,7 @@
 # CloudClip
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+
 ## Static product website
 
 The main `cclip.cc` website explains the CloudClip apps, local pairing, existing cloud sync, and planned features. It is plain HTML and CSS with no Firebase, account, database, or API dependency. It does not store clips or perform synchronization itself. Android pairs directly with macOS and Windows on a reachable local network without a cloud account; the older regional cloud sync flow remains account based.
@@ -116,3 +118,7 @@ See the [desktop development and packaging guide](desktop/README.md) for local s
 The app uses Expo SDK 57 / React Native 0.86. REST owns durable writes; Socket.IO delivers live notifications. Each regional Node backend runs behind Caddy, with MongoDB for persistence, Firebase Authentication for identity, Redis for shared rate limits and events, and an optional Cloudflare Tunnel sidecar for private ingress.
 
 A passing source check is not a Play approval: the signed bundle, production deployment, device tests and Play Console declarations must also be verified.
+
+## License
+
+CloudClip's source code is available under the [MIT License](LICENSE). You may use, modify, and redistribute it, including commercially, provided you retain the copyright and license notices. Third-party dependencies and bundled assets retain their respective licenses.
