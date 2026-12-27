@@ -6,6 +6,18 @@ This is a historical release-candidate snapshot, not a current production status
 
 The public [CloudClip v1.3.1 release](https://github.com/sivab193/cloudclip/releases/tag/v1.3.1) includes one universal signed Android APK, a Windows installer and ZIP, and a macOS arm64 DMG and ZIP. The Android APK includes the system keyboard and encrypted LAN file transfer. Version 1.3.1 was installed on an Android emulator as an upgrade, and invalid-code validation, cancelled-save recovery, a retry using the saved desktop connection, and SHA-256 file integrity were verified. The previous 1.3.0 build was also tested with encrypted transfers in both directions at the 10 MiB limit. Public GitHub distribution and Google Play submission have independent readiness requirements; the historical EAS findings below apply to the earlier Play candidate.
 
+## Keyboard suggestion build verification
+
+The signed [Android test build](https://github.com/sivab193/cloudclip/actions/runs/52043843719) from commit `f9a5a60` uses versionCode `100012`. Its APK signature was verified and it installed over the previous GitHub-signed build on an API 35 Android emulator. The keyboard was exercised against the real Windows desktop app using an isolated synthetic history and an ADB reverse tunnel.
+
+- Recent clipboard suggestions loaded automatically. An older clip was ranked first after typing a matching prefix, and selecting it completed the prefix without duplication.
+- Adding and deleting a desktop entry while the keyboard stayed visible updated the suggestions on the next refresh. A mobile clip appeared in desktop history after an explicit save and was pasted through the keyboard in another app. Unsaved typed text never appeared on the desktop.
+- The full history and scrolling strip, persistent hide/re-enable, password field privacy, accented-letter and alternate symbol long presses, and recovery after the desktop server stopped and restarted were exercised.
+- The final layout was checked in light and dark modes, with gesture and three-button navigation.
+- All 79 app tests and all 7 desktop tests passed, along with app type-checking, the static website build and native Kotlin compilation.
+
+This is a signed test artifact. The [latest published release](https://github.com/sivab193/cloudclip/releases/latest) is tracked separately from test builds.
+
 ## Verified locally
 
 | Check | Result |
