@@ -79,10 +79,8 @@ class CloudClipKeyboardService : InputMethodService() {
   private var selectionEnd = -1
 
   private val updateSuggestions = Runnable {
-    if (historyMode == HistoryMode.SUGGESTIONS && !sensitive && historyStatus == "ready") {
-      val suggestions = suggestedClips()
-      if (visibleSuggestions != suggestions) renderHistoryPanel()
-    }
+    // Word completions change on every keystroke, so always refresh (debounced to 80ms).
+    if (historyMode == HistoryMode.SUGGESTIONS && !sensitive) renderHistoryPanel()
   }
 
   private val repeatBackspace = object : Runnable {
@@ -382,7 +380,7 @@ class CloudClipKeyboardService : InputMethodService() {
           switch,
         )
         if (sensitive) cursor
-        else listOf(toolbarKey("Clipboard", 2.2f, "Show shared clipboard suggestions", true) {
+        else listOf(toolbarKey("Suggestions", 2.2f, "Show word predictions and shared clipboard suggestions", true) {
           preferences.edit().putBoolean("clipboardSuggestions", true).apply()
           openHistory(if (automaticSuggestionsAllowed) HistoryMode.SUGGESTIONS else HistoryMode.STRIP)
         }) + cursor
@@ -642,6 +640,29 @@ class CloudClipKeyboardService : InputMethodService() {
     return before.takeLastWhile { it.isLetterOrDigit() }.takeIf { it.length >= 2 }
   }
 
+  private fun suggestedWords(): List<String> {
+    if (sensitive || !suggestionsEnabled) return emptyList()
+    val prefix = currentPrefix() ?: return emptyList()
+    return LocalWords.complete(prefix, 2)
+  }
+
+  private fun commitWordCompletion(word: String) {
+    if (historyMode == HistoryMode.CLOSED || sensitive) return
+    val connection = currentInputConnection ?: return
+    val prefix = currentPrefix()
+    // Replace just the typed prefix, the same way a clipboard completion does.
+    val completing = prefix != null && selectionEnd >= prefix.length && runCatching {
+      connection.setComposingRegion(selectionEnd - prefix.length, selectionEnd)
+    }.getOrDefault(false)
+    if (connection.commitText("$word ", 1)) {
+      val resetShift = page == Page.LETTERS && shift == Shift.ON
+      if (resetShift) {
+        shift = Shift.OFF
+        renderKeys()
+      }
+    } else if (completing) connection.finishComposingText()
+  }
+
   private fun suggestedClips(): List<Clip> {
     if (sensitive || clips.isEmpty() || (getSystemService(KEYGUARD_SERVICE) as KeyguardManager).isDeviceLocked) return emptyList()
     val prefix = currentPrefix()
@@ -673,14 +694,19 @@ class CloudClipKeyboardService : InputMethodService() {
   private fun renderSuggestionRow(panel: LinearLayout) {
     val clipsButton = Key("Clips", 0.92f, KeyStyle.ACCENT, "Open full shared clipboard history; hold for scrolling strip",
       longPress = { openHistory(HistoryMode.STRIP) }) { openHistory(HistoryMode.GRID) }
-    val hideButton = toolbarKey("×", 0.53f, "Hide clipboard suggestions") { hideHistory() }
+    val hideButton = toolbarKey("×", 0.53f, "Hide word predictions and clipboard suggestions") { hideHistory() }
+    // Word completions come first, from the bundled local dictionary; clipboard
+    // matches fill whatever slots are left, up to three suggestions total.
+    val words = suggestedWords()
+    val wordChips = words.map { word ->
+      Key(word, 1f, KeyStyle.SUGGESTION, "Insert \"$word\"") { commitWordCompletion(word) }
+    }
     visibleSuggestions = if (historyStatus == "ready") suggestedClips() else emptyList()
-    val items = if (visibleSuggestions.isNotEmpty()) {
-      visibleSuggestions.map { clip ->
-        val preview = clip.content.replace(Regex("\\s+"), " ").trim().take(90).ifEmpty { "Clipboard text" }
-        Key(preview, 1.35f, KeyStyle.SUGGESTION, "Paste $preview from ${clip.deviceName}") { pasteClip(clip, completePrefix = true) }
-      }
-    } else {
+    val clipChips = visibleSuggestions.take((3 - wordChips.size).coerceAtLeast(0)).map { clip ->
+      val preview = clip.content.replace(Regex("\\s+"), " ").trim().take(90).ifEmpty { "Clipboard text" }
+      Key(preview, 1.35f, KeyStyle.SUGGESTION, "Paste $preview from ${clip.deviceName}") { pasteClip(clip, completePrefix = true) }
+    }
+    val items = if (wordChips.isNotEmpty() || clipChips.isNotEmpty()) wordChips + clipChips else {
       val label = when (historyStatus) {
         "ready" -> "No shared clips"
         "locked" -> "Pair or unlock CloudClip"
