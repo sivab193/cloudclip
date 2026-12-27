@@ -75,6 +75,8 @@ class CloudClipKeyboardService : InputMethodService() {
   private var startupListener: ReactInstanceEventListener? = null
   private var repeatingKey: View? = null
   private var visibleSuggestions: List<Clip> = emptyList()
+  private var selectionStart = -1
+  private var selectionEnd = -1
 
   private val updateSuggestions = Runnable {
     if (historyMode == HistoryMode.SUGGESTIONS && !sensitive && historyStatus == "ready") {
@@ -179,6 +181,8 @@ class CloudClipKeyboardService : InputMethodService() {
       ((info?.imeOptions ?: 0) and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
     automaticSuggestionsAllowed = !sensitive && inputClass == InputType.TYPE_CLASS_TEXT &&
       (inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) == 0
+    selectionStart = info?.initialSelStart ?: -1
+    selectionEnd = info?.initialSelEnd ?: -1
     closeHistory()
     stopRepeating()
     page = when (inputClass) {
@@ -198,6 +202,8 @@ class CloudClipKeyboardService : InputMethodService() {
 
   override fun onUpdateSelection(oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int, candidatesStart: Int, candidatesEnd: Int) {
     super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+    selectionStart = newSelStart
+    selectionEnd = newSelEnd
     if (historyMode == HistoryMode.SUGGESTIONS) {
       main.removeCallbacks(updateSuggestions)
       main.postDelayed(updateSuggestions, 80)
@@ -329,6 +335,7 @@ class CloudClipKeyboardService : InputMethodService() {
   private fun row(parent: LinearLayout, height: Int, specs: List<Key>, inset: Int = 0) {
     val line = LinearLayout(this).apply {
       orientation = LinearLayout.HORIZONTAL
+      isBaselineAligned = false
       setPadding(dp(inset), 0, dp(inset), 0)
     }
     for (spec in specs) {
@@ -628,26 +635,39 @@ class CloudClipKeyboardService : InputMethodService() {
     renderKeyboard()
   }
 
-  private fun suggestedClips(): List<Clip> {
-    if (sensitive || clips.isEmpty() || (getSystemService(KEYGUARD_SERVICE) as KeyguardManager).isDeviceLocked) return emptyList()
+  private fun currentPrefix(): String? {
+    if (sensitive || selectionStart < 0 || selectionStart != selectionEnd) return null
     // Use only a short prefix from the current editor, locally and transiently.
     val before = runCatching { currentInputConnection?.getTextBeforeCursor(48, 0)?.toString() }.getOrNull().orEmpty()
-    val prefix = before.takeLastWhile { it.isLetterOrDigit() }.takeIf { it.length >= 2 }
+    return before.takeLastWhile { it.isLetterOrDigit() }.takeIf { it.length >= 2 }
+  }
+
+  private fun suggestedClips(): List<Clip> {
+    if (sensitive || clips.isEmpty() || (getSystemService(KEYGUARD_SERVICE) as KeyguardManager).isDeviceLocked) return emptyList()
+    val prefix = currentPrefix()
     val unique = clips.distinctBy { it.content }
     return if (prefix == null) unique.take(3) else unique.sortedByDescending {
       it.content.trimStart().startsWith(prefix, ignoreCase = true)
     }.take(3)
   }
 
-  private fun pasteClip(clip: Clip) {
+  private fun pasteClip(clip: Clip, completePrefix: Boolean = false) {
     val keyguard = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
     if (historyMode == HistoryMode.CLOSED || sensitive || keyguard.isDeviceLocked || clip !in clips) return
-    if (currentInputConnection?.commitText(clip.content, 1) == true) {
+    val connection = currentInputConnection ?: return
+    val prefix = if (completePrefix) currentPrefix() else null
+    // A contextual suggestion can replace just the matching word prefix. Use
+    // the editor's composing region so replacement happens with the commit.
+    val completing = prefix != null && clip.content.trimStart().startsWith(prefix, ignoreCase = true) &&
+      selectionEnd >= prefix.length && runCatching {
+        connection.setComposingRegion(selectionEnd - prefix.length, selectionEnd)
+      }.getOrDefault(false)
+    if (connection.commitText(clip.content, 1)) {
       val resetShift = page == Page.LETTERS && shift == Shift.ON
       if (resetShift) shift = Shift.OFF
       if (historyMode == HistoryMode.GRID) returnToSuggestions()
       else if (resetShift) renderKeys()
-    }
+    } else if (completing) connection.finishComposingText()
   }
 
   private fun renderSuggestionRow(panel: LinearLayout) {
@@ -658,7 +678,7 @@ class CloudClipKeyboardService : InputMethodService() {
     val items = if (visibleSuggestions.isNotEmpty()) {
       visibleSuggestions.map { clip ->
         val preview = clip.content.replace(Regex("\\s+"), " ").trim().take(90).ifEmpty { "Clipboard text" }
-        Key(preview, 1.35f, KeyStyle.SUGGESTION, "Paste $preview from ${clip.deviceName}") { pasteClip(clip) }
+        Key(preview, 1.35f, KeyStyle.SUGGESTION, "Paste $preview from ${clip.deviceName}") { pasteClip(clip, completePrefix = true) }
       }
     } else {
       val label = when (historyStatus) {

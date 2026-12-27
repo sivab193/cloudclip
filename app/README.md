@@ -38,7 +38,8 @@ Android settings, return to CloudClip and tap **Select keyboard**.
 
 In supported text fields, the suggestion row automatically displays up to three
 recent shared clips. A short prefix near the cursor can rank matching clips, locally
-and transiently. Tap a suggestion to paste its full text, tap **Clips** to open the
+and transiently. Tap a suggestion to paste its full text or complete a matching
+prefix when the editor supports composition. Tap **Clips** to open the
 full scrollable grid, or hold **Clips** for a scrolling strip. Tap **×** to turn off
 automatic suggestions until you tap **Clipboard** again. The keyboard fetches the
 signed-in, unlocked regional history or the configured direct desktop history. It

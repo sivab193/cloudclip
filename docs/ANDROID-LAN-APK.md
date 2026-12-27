@@ -31,7 +31,7 @@ The APK is at `app/android/app/build/outputs/apk/release/app-release.apk`. Its A
 ## Use CloudClip Keyboard
 
 1. In the Android app, tap **Enable keyboard**, enable CloudClip Keyboard in Android Settings, then tap **Select keyboard** in CloudClip.
-2. Open a compatible text field. The suggestion row offers up to three recent shared clips and locally ranks prefix matches as you type. Tap a suggestion to paste the full clip.
+2. Open a compatible text field. The suggestion row offers up to three recent shared clips and locally ranks prefix matches as you type. Tap a suggestion to paste the full clip or complete a matching prefix in compatible editors.
 3. Tap **Clips** to open the full grid, hold **Clips** to browse the scrolling strip, or use the refresh button in either history view. History refreshes automatically every 15 seconds while shown.
 4. Tap **×** (or **Hide** in the grid) to disable automatic suggestions. Tap **Clipboard** to re-enable them. Password, private and locked-device fields suppress history; the keyboard does not store or sync typed text. Hold Space to switch back to another keyboard.
 
