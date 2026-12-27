@@ -6,15 +6,18 @@ Set-Location -LiteralPath $desktop
 $identity = $env:STORE_IDENTITY_NAME
 $publisher = $env:STORE_PUBLISHER
 $displayName = $env:STORE_PUBLISHER_DISPLAY_NAME
+$productName = $env:STORE_DISPLAY_NAME
 $isTest = -not ($identity -or $publisher -or $displayName)
 if ($isTest) {
     $identity = 'CloudClip.LocalTest'
     $publisher = 'CN=CloudClip Local Test'
     $displayName = 'CloudClip Local Test'
+    $productName = 'CloudClip'
     Write-Warning 'Test identity only. Set the three STORE_* variables from Partner Center for a submission package.'
 } elseif (-not ($identity -and $publisher -and $displayName)) {
     throw 'All three Microsoft Store identity values are required.'
 }
+if (-not $productName) { $productName = 'CloudClip - Clipboard Sync' }
 
 if (-not $AppDirectory) {
     & npm exec -- electron-builder --win --x64 --dir --config.forceCodeSigning=false
@@ -36,6 +39,7 @@ $manifest = Join-Path $stage 'AppxManifest.xml'
 $identity = [System.Security.SecurityElement]::Escape($identity)
 $publisher = [System.Security.SecurityElement]::Escape($publisher)
 $displayName = [System.Security.SecurityElement]::Escape($displayName)
+$productName = [System.Security.SecurityElement]::Escape($productName)
 @"
 <?xml version="1.0" encoding="utf-8"?>
 <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
@@ -44,7 +48,7 @@ $displayName = [System.Security.SecurityElement]::Escape($displayName)
   IgnorableNamespaces="uap rescap">
   <Identity Name="$identity" Publisher="$publisher" Version="$version.0" ProcessorArchitecture="x64" />
   <Properties>
-    <DisplayName>CloudClip</DisplayName>
+    <DisplayName>$productName</DisplayName>
     <PublisherDisplayName>$displayName</PublisherDisplayName>
     <Description>Local clipboard history, Android synchronization and encrypted file transfer.</Description>
     <Logo>Assets\StoreLogo.png</Logo>
@@ -53,7 +57,7 @@ $displayName = [System.Security.SecurityElement]::Escape($displayName)
   <Dependencies><TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" /></Dependencies>
   <Applications>
     <Application Id="CloudClip" Executable="app\CloudClip.exe" EntryPoint="Windows.FullTrustApplication">
-      <uap:VisualElements DisplayName="CloudClip" Description="Clipboard history and device sync" BackgroundColor="#283449"
+      <uap:VisualElements DisplayName="$productName" Description="Clipboard history and device sync" BackgroundColor="#283449"
         Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png" />
     </Application>
   </Applications>
@@ -66,6 +70,8 @@ $icon = [System.Drawing.Image]::FromFile((Resolve-Path '../app/assets/images/ico
 $mapping = [System.Collections.Generic.List[string]]::new()
 $mapping.Add('[Files]')
 $mapping.Add('"' + $manifest + '" "AppxManifest.xml"')
+$license = (Resolve-Path '../LICENSE').Path
+$mapping.Add('"' + $license + '" "app\CloudClip-LICENSE.txt"')
 try {
     foreach ($asset in @(@('StoreLogo.png', 50), @('Square150x150Logo.png', 150), @('Square44x44Logo.png', 44))) {
         $file = Join-Path $stage $asset[0]
