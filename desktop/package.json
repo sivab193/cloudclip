@@ -45,6 +45,7 @@
     },
     "win": {
       "icon": "../app/assets/images/icon.png",
+      "signExts": [".dll", ".node"],
       "target": [
         "nsis",
         "zip"

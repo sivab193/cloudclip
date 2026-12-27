@@ -54,6 +54,17 @@ npm run build:win
 
 Artifacts are written to `desktop/dist/`. Local unsigned builds may require Control-click → Open. Public distribution still needs an Apple Developer ID certificate and notarization.
 
+### Windows release signing
+
+Windows Smart App Control can block unsigned executables, including the Windows v1.3.2 release. Public Windows release builds require trusted Authenticode signing for the installer and portable executable and native libraries. The release workflow verifies the signatures before uploading either Windows asset.
+
+Configure one signing provider in the repository's GitHub Actions settings:
+
+- Trusted code-signing certificate: secrets `WINDOWS_CSC_LINK` (base64-encoded PFX) and `WINDOWS_CSC_KEY_PASSWORD`.
+- Microsoft Artifact Signing: secrets `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, and repository variables `WINDOWS_SIGNING_ENDPOINT`, `WINDOWS_SIGNING_ACCOUNT`, `WINDOWS_SIGNING_PROFILE`, `WINDOWS_SIGNING_PUBLISHER`. Use a public-trust certificate profile and grant the signing identity access to it.
+
+Keep credentials in Actions secrets. The workflow fails the Windows release job when signing is unavailable. Android and macOS build jobs run independently. The local `npm run build:win` command remains available for development builds. See [Microsoft Smart App Control](https://learn.microsoft.com/en-us/windows/security/application-security/application-control/smart-app-control).
+
 ## Local data
 
 Development data is stored under Electron's `CloudClip` user-data directory. Production data uses the packaged app's corresponding `Application Support` directory. `history.json` and capture PNGs are created with user-only file permissions. Clearing history removes both metadata and locally stored capture files.
