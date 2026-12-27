@@ -22,6 +22,8 @@ Category: Productivity. Support: sivaganesh1903@gmail.com. Privacy policy: https
 
 ## Verification and owner approvals
 
+Build [52137796779](https://github.com/sivab193/cloudclip/actions/runs/52137796779) produced CloudClip 1.3.2 / Android versionCode 100014. Android CI passed 79 tests and desktop CI passed 7. The AAB passed bundletool validation, JAR signature verification, 16 KB package alignment and inspection of all 44 64-bit ELF libraries. The APK passed signature and zip alignment checks and upgraded the existing emulator installation. Device-specific AAB splits installed on a fresh API 35 x86_64 emulator with a local test signing key. LAN pairing, shared keyboard suggestions, pasting a shared clip in another app and private-field suppression were verified against the desktop local-server test fixture. The actual Windows MSIX built and extracted successfully, but Windows rejected the unsigned test identity package (0x800B0100). Store-signed Windows runtime and cross-platform integration testing remain pending Partner Center onboarding and certification.
+
 - Confirm package name, version code, target API, native 16 KB alignment, and upload key certificate in the AAB. Use bundletool to validate and test Play-style split APKs on a device.
 - Exercise fresh install, upgrade, LAN pairing, keyboard activation and suggestions, password-field privacy, clipboard history add/delete, and encrypted file transfer in both directions, including canceled saves and size limits.
 - Verify Windows MSIX manifest and payload, install a Store-signed test package, and exercise tray, clipboard monitoring, global shortcuts, local server, file transfer and startup behavior.
