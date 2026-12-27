@@ -44,3 +44,30 @@ inside carries `data-d`, its stagger delay. Change the words in place. Two thing
 - Keep copy above the caption zone. The cue block is anchored 470 px from the bottom for that reason.
 
 If you change the total length, update `DUR` at the top of the script and the `max` on the scrubber.
+
+## Rendering it to video
+
+If you'd rather drop one clip on the timeline than screen-record the browser, render it:
+
+```sh
+npm install puppeteer-core          # drives headless Edge; no Chromium download
+node render-overlays.mjs ./render/frames
+bash encode.sh ./render/frames ./render
+```
+
+`render-overlays.mjs` drives any Chromium (it defaults to the Edge that ships with Windows; set
+`CHROME` to override), steps the page frame by frame through `window.REEL.seek()`, and screenshots
+each one with `omitBackground` so the alpha channel survives. 1020 frames at 30 fps, around 20
+minutes. `encode.sh` then produces two files — set `FFMPEG` if ffmpeg is not on your PATH.
+
+| File | Codec | Use |
+|------|-------|-----|
+| `cloudclip-reel-overlays.webm` | VP9 + alpha | small; DaVinci Resolve, After Effects, web |
+| `cloudclip-reel-overlays.mov` | QuickTime Animation (RLE) + alpha | universal in editors, larger |
+
+Both carry a real alpha channel, so there is nothing to key — drop the clip on a track above your
+footage and it composites straight away.
+
+Pass `--noscrim` to `render-overlays.mjs` for a version without the legibility gradient, if you'd
+rather grade that yourself. Output lands in `render/`, which is gitignored: the video is large and
+reproducible from the HTML, so it is deliberately not committed.

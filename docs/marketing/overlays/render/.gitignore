@@ -1,0 +1,3 @@
+# Rendered video is large and reproducible from reel-overlays.html — keep it out of git.
+*
+!.gitignore

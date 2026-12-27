@@ -372,6 +372,16 @@
     }
   });
 
+  // Frame-accurate seek API, used by render-overlays.mjs to capture stills.
+  window.REEL = {
+    DUR, FPS: 30,
+    seek(v) { setPlaying(false); t = Math.max(0, Math.min(DUR, +v)); render(); return t; },
+    bg(name) { const i = BGS.indexOf(name); if (i >= 0) setBg(i); },
+    scrim(on) { canvas.classList.toggle('noscrim', !on); },
+    guides(on) { canvas.classList.toggle('guides', !!on); }
+  };
+
+  if (new URLSearchParams(location.search).has('noscrim')) canvas.classList.add('noscrim');
   if (new URLSearchParams(location.search).has('record')) {
     recordMode(true);
     setBg(BGS.indexOf(new URLSearchParams(location.search).get('bg') || 'transparent'));
