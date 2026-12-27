@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CloudClip 1.3.2 — reel text overlays</title>
+<style>
+  :root{
+    --ink:#1d2530; --paper:#f6f5f1; --white:#fff; --deep-ink:#10151b;
+    --night-surface:#1b222b; --night-text:#f0f2ef;
+    --violet:#3e327f; --violet-light:#b8adff;
+    --quiet-green:#216b54; --night-green:#8bdbb2;
+    --font:"Inter Tight","Inter",system-ui,-apple-system,"Segoe UI Variable Display","Segoe UI",Roboto,sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:#0b0e12;font-family:var(--font);overflow:hidden}
+  body.record{background:#000}
+
+  /* ---------- stage ---------- */
+  #stage{position:fixed;inset:0;overflow:hidden}
+  #canvas{
+    position:absolute;top:50%;left:50%;width:1080px;height:1920px;overflow:hidden;
+    transform-origin:center center;
+  }
+  body.record #canvas{transform-origin:top left;top:0;left:0}
+
+  /* background modes */
+  #bg{position:absolute;inset:0}
+  #canvas[data-bg="transparent"] #bg{background:none}
+  #canvas[data-bg="green"] #bg{background:#00b140}
+  #canvas[data-bg="magenta"] #bg{background:#f0f}
+  #canvas[data-bg="paper"] #bg{background:var(--paper)}
+  #canvas[data-bg="ink"] #bg{background:var(--deep-ink)}
+  #canvas[data-bg="mock"] #bg{
+    background:
+      radial-gradient(120% 70% at 70% 18%, #4a5465 0%, #2b3340 45%, #1a2029 100%);
+  }
+  #canvas[data-bg="mock"] #bg::after{
+    content:"";position:absolute;inset:0;opacity:.14;
+    background-image:linear-gradient(#fff 1px,transparent 1px),linear-gradient(90deg,#fff 1px,transparent 1px);
+    background-size:120px 120px;
+  }
+
+  /* legibility scrim — a tonal layer, not a glow */
+  #scrim{
+    position:absolute;left:0;right:0;bottom:0;height:1150px;pointer-events:none;
+    background:linear-gradient(to top,
+      rgba(16,21,27,.88) 0%, rgba(16,21,27,.74) 26%,
+      rgba(16,21,27,.42) 58%, rgba(16,21,27,0) 100%);
+  }
+  #canvas.noscrim #scrim{display:none}
+
+  /* ---------- type ---------- */
+  .cue{position:absolute;left:96px;right:170px;bottom:470px}
+  .line{will-change:transform,opacity,clip-path}
+  .label{
+    font-size:32px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;
+    color:var(--violet-light);margin-bottom:26px;
+  }
+  .display{
+    font-size:78px;font-weight:800;line-height:1.06;letter-spacing:-.025em;color:var(--paper);
+    text-wrap:nowrap;
+  }
+  .display.xl{font-size:108px}
+  .display.sm{font-size:64px}
+  .accent{color:var(--violet-light)}
+  .sub{font-size:42px;font-weight:500;line-height:1.3;color:var(--paper);opacity:.9;margin-top:22px}
+  .sub.green{color:var(--night-green);opacity:1;font-weight:600}
+  .rule{height:6px;background:var(--violet-light);border-radius:3px;margin:34px 0 0;width:260px;transform-origin:left center}
+
+  .stack .item{
+    display:flex;align-items:center;gap:26px;
+    font-size:50px;font-weight:700;color:var(--paper);line-height:1.2;padding:12px 0;
+  }
+  .tick{width:40px;height:40px;flex:0 0 40px}
+
+  .chip{
+    display:inline-flex;align-items:center;gap:18px;margin-top:30px;
+    background:rgba(246,245,241,.1);border:2px solid rgba(184,173,255,.55);
+    border-radius:13px;padding:18px 30px;
+  }
+  .chip b{font-size:58px;font-weight:800;letter-spacing:.18em;color:var(--paper)}
+  .chip span{font-size:30px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--violet-light)}
+
+  /* ---------- end card ---------- */
+  #endcard{
+    position:absolute;inset:0;background:var(--paper);
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;
+    will-change:transform;
+  }
+  #endcard .mark{width:260px;height:260px;margin-bottom:64px}
+  #endcard h1{font-size:116px;font-weight:800;letter-spacing:-.03em;color:var(--ink)}
+  #endcard .plat{margin-top:26px;font-size:42px;font-weight:600;color:#5a6474;letter-spacing:.01em}
+  #endcard .cta{
+    margin-top:72px;background:var(--violet);color:var(--white);
+    border-radius:9px;padding:0 54px;height:104px;display:flex;align-items:center;
+    font-size:46px;font-weight:700;letter-spacing:-.01em;
+  }
+  #endcard .site{margin-top:40px;font-size:38px;font-weight:600;color:var(--quiet-green)}
+
+  /* ---------- safe guides ---------- */
+  #guides{position:absolute;inset:0;pointer-events:none;display:none}
+  #canvas.guides #guides{display:block}
+  #guides div{position:absolute;border:2px dashed rgba(184,173,255,.75)}
+  #guides .g-top{top:0;left:0;right:0;height:180px;border-width:0 0 2px}
+  #guides .g-bottom{bottom:0;left:0;right:0;height:420px;border-width:2px 0 0}
+  #guides .g-right{top:0;bottom:0;right:0;width:200px;border-width:0 0 0 2px}
+  #guides .g-safe{inset:180px 200px 420px 96px;border-color:rgba(139,219,178,.6)}
+  #guides b{position:absolute;bottom:430px;left:100px;font-size:24px;font-weight:700;
+    letter-spacing:.14em;text-transform:uppercase;color:var(--violet-light)}
+
+  /* ---------- controls ---------- */
+  #ui{
+    position:fixed;right:20px;bottom:20px;width:330px;background:var(--night-surface);
+    color:var(--night-text);border:1px solid #2c3542;border-radius:16px;padding:18px;
+    font-size:13px;line-height:1.5;z-index:10;
+  }
+  body.record #ui{display:none}
+  #ui h2{font-size:12px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--violet-light);margin-bottom:12px}
+  #ui .row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+  button{
+    font:inherit;font-weight:600;background:#243041;color:var(--night-text);
+    border:1px solid #38475b;border-radius:9px;padding:9px 13px;cursor:pointer;
+  }
+  button:hover{background:#2c3a4d}
+  button.on{background:var(--violet);border-color:var(--violet-light);color:#fff}
+  button.primary{background:var(--violet);border-color:var(--violet);color:#fff;flex:1}
+  #scrub{width:100%;margin:4px 0 10px;accent-color:var(--violet-light)}
+  #tc{font-variant-numeric:tabular-nums;font-weight:700;font-size:15px}
+  #tc small{font-weight:500;color:#9aa7b8}
+  .hint{color:#9aa7b8;font-size:12px}
+  kbd{background:#111822;border:1px solid #38475b;border-radius:5px;padding:1px 6px;font-size:11px;font-family:inherit}
+
+  #countdown{
+    position:absolute;inset:0;display:none;place-items:center;background:var(--deep-ink);
+    color:var(--paper);font-size:320px;font-weight:800;
+  }
+  #countdown.show{display:grid}
+</style>
+</head>
+<body>
+
+<div id="stage">
+  <div id="canvas" data-bg="mock" class="guides">
+    <div id="bg"></div>
+    <div id="scrim"></div>
+
+    <!-- 1 · hook -->
+    <div class="cue" data-in="0.2" data-out="2.95">
+      <div class="line display" data-d="0">Still retyping links</div>
+      <div class="line display" data-d=".09">from your phone?</div>
+    </div>
+
+    <!-- 2 · the turn -->
+    <div class="cue" data-in="3.0" data-out="4.4">
+      <div class="line display xl" data-d="0">Copy.</div>
+      <div class="line rule" data-d=".12"></div>
+    </div>
+    <div class="cue" data-in="4.4" data-out="5.95">
+      <div class="line display xl" data-d="0">Already there.</div>
+      <div class="line rule" data-d=".12"></div>
+    </div>
+
+    <!-- 3 · keyboard -->
+    <div class="cue" data-in="6.1" data-out="10.9">
+      <div class="line label" data-d="0">CloudClip Keyboard</div>
+      <div class="line display" data-d=".08">Finishes your words.</div>
+      <div class="line display accent" data-d=".18">And your clipboard.</div>
+    </div>
+
+    <!-- 4 · file transfer -->
+    <div class="cue" data-in="11.05" data-out="14.9">
+      <div class="line label" data-d="0">Encrypted file transfer</div>
+      <div class="line display" data-d=".08">Files up to 10 MB.</div>
+      <div class="line sub green" data-d=".2">AES-256-GCM, over your own Wi-Fi.</div>
+    </div>
+
+    <!-- 5 · desktop -->
+    <div class="cue" data-in="15.05" data-out="18.9">
+      <div class="line label" data-d="0">macOS &amp; Windows</div>
+      <div class="line display" data-d=".08">History +</div>
+      <div class="line display" data-d=".14">screen capture.</div>
+      <div class="line sub green" data-d=".2">Works with the Wi-Fi off.</div>
+    </div>
+
+    <!-- 6 · share codes -->
+    <div class="cue" data-in="19.05" data-out="23.9">
+      <div class="line label" data-d="0">Account-free sharing</div>
+      <div class="line display sm" data-d=".08">Share a clip with<br>four characters.</div>
+      <div class="line" data-d=".22">
+        <div class="chip"><b>A7K2</b><span>example</span></div>
+      </div>
+      <div class="line sub" data-d=".3">Expires when you say.</div>
+    </div>
+
+    <!-- 7 · privacy beat -->
+    <div class="cue stack" data-in="24.05" data-out="27.95">
+      <div class="line item" data-d="0">
+        <svg class="tick" viewBox="0 0 24 24" fill="none" stroke="#8bdbb2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5 9.5 18 20 6"/></svg>
+        No account for local pairing
+      </div>
+      <div class="line item" data-d=".12">
+        <svg class="tick" viewBox="0 0 24 24" fill="none" stroke="#8bdbb2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5 9.5 18 20 6"/></svg>
+        Encrypted in the client
+      </div>
+      <div class="line item" data-d=".24">
+        <svg class="tick" viewBox="0 0 24 24" fill="none" stroke="#8bdbb2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5 9.5 18 20 6"/></svg>
+        Open source, MIT licensed
+      </div>
+    </div>
+
+    <!-- 8 · end card -->
+    <div id="endcard" data-in="28.0" data-out="34.0">
+      <svg class="mark" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
+        <rect width="1024" height="1024" rx="220" fill="#283449"/>
+        <path d="M686 286H414c-126 0-228 102-228 228s102 228 228 228h272" fill="none" stroke="#F6F5F1" stroke-width="100" stroke-linecap="round"/>
+        <path d="M679 237v98M679 693v98" fill="none" stroke="#A99BF4" stroke-width="100" stroke-linecap="round"/>
+      </svg>
+      <h1>CloudClip 1.3.2</h1>
+      <div class="plat">Android · macOS · Windows</div>
+      <div class="cta">Free — cclip.cc</div>
+      <div class="site">Copy here. Paste there.</div>
+    </div>
+
+    <div id="guides">
+      <div class="g-top"></div><div class="g-bottom"></div>
+      <div class="g-right"></div><div class="g-safe"></div>
+      <b>caption zone</b>
+    </div>
+
+    <div id="countdown">3</div>
+  </div>
+</div>
+
+<div id="ui">
+  <h2>Reel overlays · 34.0s</h2>
+  <div id="tc">0.00<small> / 34.00s</small></div>
+  <input id="scrub" type="range" min="0" max="34" step="0.01" value="0">
+  <div class="row">
+    <button id="play" class="primary">Play</button>
+    <button id="restart">Restart</button>
+    <button id="loop" class="on">Loop</button>
+  </div>
+  <div class="row">
+    <button data-jump="0.2">1</button><button data-jump="3.0">2</button>
+    <button data-jump="6.1">3</button><button data-jump="11.05">4</button>
+    <button data-jump="15.05">5</button><button data-jump="19.05">6</button>
+    <button data-jump="24.05">7</button><button data-jump="28.0">8</button>
+  </div>
+  <div class="row">
+    <button id="bgbtn">bg: mock</button>
+    <button id="guidebtn" class="on">guides</button>
+    <button id="scrimbtn" class="on">scrim</button>
+  </div>
+  <div class="row"><button id="take" class="primary">Record mode (3s lead)</button></div>
+  <p class="hint"><kbd>space</kbd> play · <kbd>1-8</kbd> shot · <kbd>C</kbd> bg · <kbd>G</kbd> guides · <kbd>S</kbd> scrim · <kbd>R</kbd> record mode · <kbd>esc</kbd> exit</p>
+</div>
+
+<script>
+(() => {
+  const DUR = 34.0, ENTER = .42, EXIT = .34;
+  const canvas = document.getElementById('canvas');
+  const cues = [...document.querySelectorAll('.cue')].map(el => ({
+    el, in: +el.dataset.in, out: +el.dataset.out,
+    lines: [...el.querySelectorAll('.line')].map(l => ({ el: l, d: +(l.dataset.d || 0) }))
+  }));
+  const endcard = document.getElementById('endcard');
+  const BGS = ['mock','transparent','green','magenta','paper','ink'];
+
+  let t = 0, playing = false, looping = true, last = 0, bgi = 0;
+
+  const easeOut = p => 1 - Math.pow(1 - p, 3);
+  const clamp01 = v => v < 0 ? 0 : v > 1 ? 1 : v;
+
+  function render() {
+    for (const c of cues) {
+      const live = t >= c.in - .001 && t < c.out + EXIT;
+      c.el.style.display = live ? '' : 'none';
+      if (!live) continue;
+      for (const ln of c.lines) {
+        const e = easeOut(clamp01((t - (c.in + ln.d)) / ENTER));
+        const x = easeOut(clamp01((t - (c.out - EXIT)) / EXIT));
+        const op = e * (1 - x);
+        if (ln.el.classList.contains('rule')) {
+          ln.el.style.opacity = op;
+          ln.el.style.transform = 'scaleX(' + e.toFixed(4) + ')';
+          continue;
+        }
+        ln.el.style.opacity = op.toFixed(4);
+        ln.el.style.transform = 'translateY(' + ((1 - e) * 20 - x * 12).toFixed(2) + 'px)';
+        ln.el.style.clipPath = 'inset(-12% 0 ' + ((1 - e) * 104).toFixed(2) + '% 0)';
+      }
+    }
+    const ein = +endcard.dataset.in;
+    const ep = easeOut(clamp01((t - ein) / .55));
+    endcard.style.display = t >= ein - .001 ? '' : 'none';
+    endcard.style.transform = 'translateY(' + ((1 - ep) * 100).toFixed(2) + '%)';
+
+    document.getElementById('tc').innerHTML = t.toFixed(2) + '<small> / 34.00s</small>';
+    document.getElementById('scrub').value = t;
+  }
+
+  function frame(now) {
+    if (playing) {
+      const dt = (now - last) / 1000; last = now;
+      t += dt;
+      if (t >= DUR) { if (looping) t = 0; else { t = DUR; setPlaying(false); } }
+      render();
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(now => { last = now; frame(now); });
+
+  function setPlaying(v) {
+    playing = v; last = performance.now();
+    document.getElementById('play').textContent = v ? 'Pause' : 'Play';
+  }
+  function fit() {
+    if (document.body.classList.contains('record')) { canvas.style.transform = 'scale(1)'; return; }
+    const avail = innerWidth > 820 ? innerWidth - 380 : innerWidth - 24;
+    const s = Math.max(.08, Math.min(avail / 1080, (innerHeight - 32) / 1920));
+    canvas.style.transform = 'translate(-50%,-50%) scale(' + s + ')';
+    canvas.style.left = (innerWidth > 820 ? (avail / 2 + 12) : innerWidth / 2) + 'px';
+  }
+  addEventListener('resize', fit);
+
+  function setBg(i) {
+    bgi = (i + BGS.length) % BGS.length;
+    canvas.dataset.bg = BGS[bgi];
+    document.getElementById('bgbtn').textContent = 'bg: ' + BGS[bgi];
+  }
+  function recordMode(on) {
+    document.body.classList.toggle('record', on);
+    if (on) canvas.classList.remove('guides');
+    fit();
+  }
+
+  // controls
+  document.getElementById('play').onclick = () => setPlaying(!playing);
+  document.getElementById('restart').onclick = () => { t = 0; render(); };
+  document.getElementById('loop').onclick = e => { looping = !looping; e.target.classList.toggle('on', looping); };
+  document.getElementById('bgbtn').onclick = () => setBg(bgi + 1);
+  document.getElementById('guidebtn').onclick = e => e.target.classList.toggle('on', canvas.classList.toggle('guides'));
+  document.getElementById('scrimbtn').onclick = e => e.target.classList.toggle('on', !canvas.classList.toggle('noscrim'));
+  document.getElementById('scrub').oninput = e => { t = +e.target.value; render(); };
+  for (const b of document.querySelectorAll('[data-jump]'))
+    b.onclick = () => { t = +b.dataset.jump; render(); setPlaying(true); };
+
+  const cd = document.getElementById('countdown');
+  document.getElementById('take').onclick = async () => {
+    recordMode(true); setPlaying(false); t = 0; render();
+    for (const n of [3, 2, 1]) {
+      cd.textContent = n; cd.classList.add('show');
+      await new Promise(r => setTimeout(r, 1000));
+    }
+    cd.classList.remove('show');
+    setPlaying(true);
+  };
+
+  addEventListener('keydown', e => {
+    const k = e.key.toLowerCase();
+    if (k === ' ') { e.preventDefault(); setPlaying(!playing); }
+    else if (k === 'escape') recordMode(false);
+    else if (k === 'r') recordMode(!document.body.classList.contains('record'));
+    else if (k === 'g') canvas.classList.toggle('guides');
+    else if (k === 's') canvas.classList.toggle('noscrim');
+    else if (k === 'c') setBg(bgi + 1);
+    else if (k === 'arrowright') { t = Math.min(DUR, t + 1); render(); }
+    else if (k === 'arrowleft') { t = Math.max(0, t - 1); render(); }
+    else if (k >= '1' && k <= '8') {
+      const jumps = [.2, 3, 6.1, 11.05, 15.05, 19.05, 24.05, 28];
+      t = jumps[+k - 1]; render(); setPlaying(true);
+    }
+  });
+
+  if (new URLSearchParams(location.search).has('record')) {
+    recordMode(true);
+    setBg(BGS.indexOf(new URLSearchParams(location.search).get('bg') || 'transparent'));
+    setPlaying(true);
+  }
+  fit(); render();
+})();
+</script>
+</body>
+</html>
