@@ -17,6 +17,11 @@ on:
         required: false
         default: false
         type: boolean
+      unsigned_windows_test:
+        description: Allow unsigned Windows binaries for a prerelease test build only
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -46,6 +51,7 @@ jobs:
       - run: npm test
       - run: npm run check
       - name: Build and verify signed Windows release
+        if: ${{ !inputs.unsigned_windows_test }}
         env:
           WIN_CSC_LINK: ${{ secrets.WINDOWS_CSC_LINK }}
           WIN_CSC_KEY_PASSWORD: ${{ secrets.WINDOWS_CSC_KEY_PASSWORD }}
@@ -58,6 +64,20 @@ jobs:
           WINDOWS_SIGNING_PUBLISHER: ${{ vars.WINDOWS_SIGNING_PUBLISHER }}
         shell: pwsh
         run: ./scripts/build-windows-release.ps1
+      - name: Build unsigned Windows prerelease for testing
+        if: ${{ inputs.unsigned_windows_test }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        shell: pwsh
+        run: |
+          $isPrerelease = gh release view $env:RELEASE_TAG --json isPrerelease --jq '.isPrerelease'
+          if ($LASTEXITCODE -ne 0 -or $isPrerelease -ne 'true') {
+            throw 'Unsigned Windows builds are allowed only on an explicitly marked prerelease.'
+          }
+          npm run build:win -- --config.forceCodeSigning=false
+          if ($LASTEXITCODE -ne 0) { throw 'Windows test build failed.' }
       - name: Attach Windows builds to the release
         env:
           GH_TOKEN: ${{ github.token }}

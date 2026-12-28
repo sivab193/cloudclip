@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, TextInput, View, Text, TouchableOpacity, SafeAreaView, FlatList, Platform, Modal, TouchableWithoutFeedback, ScrollView, Dimensions, Switch, ActivityIndicator, KeyboardAvoidingView } from 'react-native';
+import { StyleSheet, TextInput, View, Text, TouchableOpacity, SafeAreaView, FlatList, Platform, Modal, TouchableWithoutFeedback, ScrollView, Dimensions, ActivityIndicator, KeyboardAvoidingView } from 'react-native';
 import { ThemedView } from '@/components/ThemedView';
 import { ThemedText } from '@/components/ThemedText';
 import { useAuth } from '@/auth/AuthContext';
@@ -8,7 +8,6 @@ import { EmailAuthProvider, reauthenticateWithCredential, updatePassword } from 
 import { apiService } from '@/service/apiService';
 import { getDeviceOS } from '@/service/deviceService';
 import { rewrapWithNewPassword, regenerateRecoveryCode, getMasterKey } from '@/service/keyService';
-import { getAutoReadSetting, setAutoReadSetting } from '@/service/syncEngine';
 import { Device } from '@/service/models';
 import Header from '@/components/Header';
 import Alert from '@/components/Alert';
@@ -25,7 +24,6 @@ import PasswordField from '@/components/PasswordField';
 import PasswordStrength from '@/components/PasswordStrength';
 import { passwordAssessment } from '@/utils/passwordStrength';
 import { useRouter } from 'expo-router';
-import { getLocalServerConfig, setLocalServerConfig, testLocalServer } from '@/service/localSyncService';
 
 export default function Account() {
     const router = useRouter();
@@ -47,7 +45,6 @@ export default function Account() {
     const { deviceId } = useDeviceDetails();
 
     // Security section state
-    const [autoRead, setAutoRead] = useState(false);
     const [passwordModalVisible, setPasswordModalVisible] = useState(false);
     const [currentPassword, setCurrentPassword] = useState('');
     const [newPassword, setNewPassword] = useState('');
@@ -57,10 +54,6 @@ export default function Account() {
     const [recoveryConfirmVisible, setRecoveryConfirmVisible] = useState(false);
     const [recoveryCode, setRecoveryCode] = useState<string | null>(null);
     const [deleteConfirmVisible, setDeleteConfirmVisible] = useState(false);
-    const [localEnabled, setLocalEnabled] = useState(false);
-    const [localUrl, setLocalUrl] = useState('');
-    const [localToken, setLocalToken] = useState('');
-    const [localBusy, setLocalBusy] = useState(false);
 
 
     const showAlert = (message: string) => {
@@ -83,18 +76,14 @@ export default function Account() {
                     const userData = await apiService.syncUser();
                     if (userData && active) setName(userData.name);
                     const fetchedDevices = await apiService.getDevices();
-                    const setting = await getAutoReadSetting();
-                    if (active) { setDevices(fetchedDevices); setAutoRead(setting); }
+                    if (active) { setDevices(fetchedDevices); }
                 }
             } catch {
                 // Backend unreachable; screen still renders.
             }
         };
         initialize();
-        void getLocalServerConfig().then(config => {
-            if (!active) return;
-            setLocalEnabled(config.enabled); setLocalUrl(config.url); setLocalToken(config.token);
-        });
+
 
         return () => { active = false; subscription.remove(); };
     }, [user, deviceId]);
@@ -113,29 +102,6 @@ export default function Account() {
         } catch {
             showAlert('Failed to save account information');
         }
-    };
-
-    const handleToggleAutoRead = async (value: boolean) => {
-        try {
-            await setAutoReadSetting(value);
-            setAutoRead(value);
-        } catch { showAlert('Could not save clipboard preference'); return; }
-        if (Platform.OS === 'ios' && value) {
-            showAlert('Note: iOS shows a paste banner whenever the app reads the clipboard.');
-        }
-    };
-
-    const handleSaveLocalServer = async () => {
-        if (!/^https?:\/\/[^\s]+$/i.test(localUrl.trim()) || !localToken.trim()) {
-            showAlert('Enter the desktop server URL and pairing token.'); return;
-        }
-        setLocalBusy(true);
-        try {
-            const config = await setLocalServerConfig({ enabled: localEnabled, url: localUrl, token: localToken });
-            await testLocalServer(config);
-            showAlert('Connected to the desktop. Reopen CloudClip to use local sync.');
-        } catch (error) { showAlert(error instanceof Error ? error.message : 'Could not reach the desktop'); }
-        finally { setLocalBusy(false); }
     };
 
     const handleRenameDevice = async () => {
@@ -415,22 +381,7 @@ export default function Account() {
                                 </ThemedView>
                                 <ThemedView style={styles.containerLight}>
                                     <View style={styles.sectionHeading}><View style={styles.sectionIcon}><Ionicons name="shield-checkmark-outline" size={19} color={t.primary} /></View><View><ThemedText style={styles.sectionTitle}>Sync & security</ThemedText><Text style={styles.sectionHint}>Privacy controls for your encrypted data</Text></View></View>
-                                    <View style={styles.localConnectCard}>
-                                        <View style={styles.settingRow}><View style={styles.settingTextContainer}><Text style={styles.settingTitle}>Use desktop local server</Text><Text style={styles.settingSubtitle}>Sync directly over your Wi-Fi instead of CloudClip's cloud. The desktop server must be running.</Text></View><Switch value={localEnabled} onValueChange={setLocalEnabled} /></View>
-                                        <Text style={styles.fieldLabel}>SERVER URL</Text><TextInput autoCapitalize="none" autoCorrect={false} keyboardType="url" placeholder="http://192.168.1.20:8765" placeholderTextColor={t.placeholder} style={styles.inputLight} value={localUrl} onChangeText={setLocalUrl} />
-                                        <Text style={[styles.fieldLabel, { marginTop: 14 }]}>PAIRING TOKEN</Text><TextInput autoCapitalize="none" autoCorrect={false} secureTextEntry placeholder="Paste the token shown on your desktop" placeholderTextColor={t.placeholder} style={styles.inputLight} value={localToken} onChangeText={setLocalToken} />
-                                        <TouchableOpacity disabled={localBusy} style={styles.buttonPrimary} onPress={handleSaveLocalServer}>{localBusy ? <ActivityIndicator color={t.onPrimary} /> : <Text style={styles.buttonPrimaryText}>Save & test connection</Text>}</TouchableOpacity>
-                                    </View>
-                                    <View style={styles.settingRow}>
-                                        <View style={styles.settingTextContainer}>
-                                            <Text style={styles.settingTitle}>Read clipboard on open</Text>
-                                            <Text style={styles.settingSubtitle}>
-                                                When enabled, CloudClip reads your clipboard while open, encrypts its text and uploads it to your account for your other devices. It can also replace your clipboard with your latest synced text.
-                                                {Platform.OS === 'ios' ? ' iOS shows a paste banner on every read.' : ''}
-                                            </Text>
-                                        </View>
-                                        <Switch value={autoRead} onValueChange={handleToggleAutoRead} />
-                                    </View>
+                                    <TouchableOpacity style={styles.settingButton} onPress={() => router.push('/settings')}><Ionicons name="settings-outline" size={20} color={t.icon} /><Text style={styles.settingButtonText}>Clipboard sync, devices & keyboard</Text></TouchableOpacity>
                                     <TouchableOpacity style={styles.settingButton} onPress={() => setPasswordModalVisible(true)}>
                                         <Ionicons name="key-outline" size={20} color={t.icon} />
                                         <Text style={styles.settingButtonText}>Change password</Text>

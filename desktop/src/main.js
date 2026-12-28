@@ -8,6 +8,7 @@ const {
 } = require('electron');
 const { HistoryStore, hash } = require('./history-store');
 const { LocalClipboardServer } = require('./local-server');
+const { pairingStatus } = require('./pairing');
 
 let mainWindow;
 let tray;
@@ -105,7 +106,7 @@ async function readClipboardImage() {
 function rebuildTrayMenu() {
   if (!tray || !store) return;
   const recent = store.list().items.slice(0, 5).map((item, index) => ({
-    label: `${index + 1}. ${item.type === 'text' ? item.text.replace(/\s+/g, ' ').slice(0, 38) : `Screen capture · ${new Date(item.createdAt).toLocaleTimeString()}`}`,
+    label: `${index + 1}. ${item.type === 'file' ? item.name : item.type === 'text' ? item.text.replace(/\s+/g, ' ').slice(0, 38) : `Screen capture · ${new Date(item.createdAt).toLocaleTimeString()}`}`,
     accelerator: `${isMac ? 'CommandOrControl' : 'Control+Alt'}+${index + 1}`,
     click: () => copyItem(item.id),
   }));
@@ -124,6 +125,7 @@ function rebuildTrayMenu() {
 async function copyRecent(index) {
   const item = store.list().items[index];
   if (!item || !await copyItem(item.id)) return;
+  if (item.type === 'file') return;
   if (Notification.isSupported()) {
     const description = item.type === 'text' ? item.text.replace(/\s+/g, ' ').slice(0, 90) : 'Image';
     new Notification({ title: `CloudClip copied item ${index + 1}`, body: `${description} — ready to paste.` }).show();
@@ -155,6 +157,12 @@ async function writeImageToClipboard(image) {
 async function copyItem(id) {
   const item = store.list().items.find((candidate) => candidate.id === id);
   if (!item) return false;
+  if (item.type === 'file') {
+    const choice = await dialog.showSaveDialog(mainWindow, { defaultPath: item.name });
+    if (choice.canceled) return false;
+    await fs.copyFile(item.path, choice.filePath);
+    return true;
+  }
   if (item.type === 'text') {
     clipboard.clear();
     await Promise.resolve(clipboard.writeText(item.text));
@@ -290,7 +298,8 @@ function registerIpc() {
     if (choice.canceled) return false;
     const file = choice.filePaths[0];
     if ((await fs.stat(file)).size > MAX_FILE) throw new Error('File exceeds 10 MB');
-    localServer.queueFile(path.basename(file), await fs.readFile(file));
+    store.addFile(path.basename(file), await fs.readFile(file), 'Desktop file');
+    broadcast();
     return true;
   });
   ipcMain.handle('files:save', async () => {
@@ -306,11 +315,11 @@ function registerIpc() {
     if (direction === 'incoming') localServer.incoming = null;
     if (direction === 'outgoing') localServer.outgoing = null;
   });
-  ipcMain.handle('local-server:status', () => localServer.status());
+  ipcMain.handle('local-server:status', () => pairingStatus(localServer.status()));
   ipcMain.handle('local-server:start', async (_event, port) => {
     const settings = store.updateSettings({ ...store.list().settings, localServerPort: port });
     broadcast();
-    return localServer.start(settings.localServerPort, localServerToken);
+    return pairingStatus(await localServer.start(settings.localServerPort, localServerToken));
   });
   ipcMain.handle('local-server:stop', () => localServer.stop());
   ipcMain.handle('clipboard:write-text', async (_event, text) => { await clipboard.writeText(String(text)); return true; });
@@ -386,7 +395,12 @@ app.whenReady().then(() => {
     localServerToken = crypto.randomBytes(18).toString('base64url');
     store.updateSettings({ ...store.list().settings, localServerToken });
   }
-  localServer = new LocalClipboardServer({ list: () => store.list(), addText: (text, source) => store.addText(text, source), remove: (id) => store.remove(id), onChange: broadcast });
+  let fileHistoryKey = store.list().settings.fileHistoryKey;
+  if (!fileHistoryKey) {
+    fileHistoryKey = crypto.randomBytes(32).toString('base64');
+    store.updateSettings({ ...store.list().settings, fileHistoryKey });
+  }
+  localServer = new LocalClipboardServer({ list: () => store.list(), addText: (text, source) => store.addText(text, source), addFile: (name, bytes, source, uploadId) => store.addFile(name, bytes, source, uploadId), fileHistoryKey: Buffer.from(fileHistoryKey, 'base64'), remove: (id) => store.remove(id), onChange: broadcast });
   registerIpc();
   installMenu();
   createWindow();

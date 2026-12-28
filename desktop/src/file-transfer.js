@@ -22,4 +22,4 @@ function open(key, envelope, direction) {
   if (bytes.length > MAX_FILE) throw new Error('File exceeds 10 MB');
   return { name: payload.name, bytes };
 }
-module.exports = { MAX_FILE, MAX_BODY, seal, open };
+module.exports = { MAX_FILE, MAX_BODY, seal, open, safeName };

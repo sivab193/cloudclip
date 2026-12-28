@@ -1,6 +1,6 @@
 {
   "name": "cloudclip-desktop",
-  "version": "1.3.2",
+  "version": "1.4.0",
   "license": "MIT",
   "description": "Local-first CloudClip clipboard history and screen capture for macOS, Windows and Linux",
   "author": "siv19.dev",
@@ -65,5 +65,8 @@
       "sign": false
     }
   },
-  "private": true
+  "private": true,
+  "dependencies": {
+    "qrcode": "^1.5.4"
+  }
 }

@@ -3,7 +3,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { CustomClipboard } from './models';
 
 const KEY = 'cc.localServer';
-export interface LocalServerConfig { enabled: boolean; url: string; token: string }
+const listeners = new Set<(config: LocalServerConfig) => void>();
+export const onLocalServerChanged = (listener: (config: LocalServerConfig) => void) => {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+};
+export interface LocalServerConfig { enabled: boolean; url: string; token: string; fileCode?: string }
 export const getLocalServerConfig = async (): Promise<LocalServerConfig> => {
   const value = await AsyncStorage.getItem(KEY);
   try { return { enabled: false, url: '', token: '', ...(value ? JSON.parse(value) : {}) }; }
@@ -13,6 +18,7 @@ export const setLocalServerConfig = async (config: LocalServerConfig) => {
   const normalized = { ...config, url: config.url.trim().replace(/\/+$/, ''), token: config.token.trim() };
   invalidateKeyboardHistory();
   await AsyncStorage.setItem(KEY, JSON.stringify(normalized));
+  listeners.forEach(listener => listener(normalized));
   return normalized;
 };
 const request = async (config: LocalServerConfig, path: string, init?: RequestInit) => {

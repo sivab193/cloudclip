@@ -9,3 +9,4 @@
 .pairing-card{display:grid;gap:14px;margin-top:14px;padding:16px;border:1px solid var(--border);border-radius:10px;background:var(--surface-alt)}.pairing-card[hidden]{display:none}.pairing-card div{display:grid;gap:5px}.pairing-card code{overflow-wrap:anywhere;font-size:12px;color:var(--primary)}.local-server-controls{align-items:center}input[type=number]{min-height:36px;width:110px;padding:0 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface)}
 .storage-row small{max-width:48ch;overflow-wrap:anywhere}.storage-row button{flex:0 0 auto}
 @media(pointer:coarse){.capture-actions button{min-inline-size:44px;min-block-size:44px}}
+#local-pairing-qr{max-width:100%;height:auto;background:white;border-radius:8px}

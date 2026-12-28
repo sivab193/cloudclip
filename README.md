@@ -29,9 +29,9 @@ Regional clipboard content is encrypted on the client. Automatic clipboard acces
 
 ## Android and desktop features
 
-- **Shared clipboard history.** Pair Android and desktop using the local server URL and pairing token. Save and retrieve text from either device.
+- **Shared clipboard history.** Pair Android and desktop by scanning the desktop QR, or enter its URL and pairing token in Settings. History refreshes while the app is open. Enable automatic clipboard sync in Settings to upload the latest local copy and copy new desktop text into Android’s clipboard.
 - **CloudClip Keyboard.** The Android app includes an optional system keyboard with a clipboard suggestion row, one-tap paste, a scrolling strip and full history grid. Recent and prefix-matching clips refresh while the keyboard is visible. Suggestions can be hidden; private and password fields suppress them. Long-press alternatives, number and emoji rows, cursor controls, and light/dark themes are built in.
-- **Encrypted file transfer.** Send and receive files up to 10 MiB using the separate desktop transfer code. File contents and names are AES-256-GCM encrypted, and transfers can be retried after a cancelled save.
+- **Encrypted file transfer.** Share text, photos, and files to CloudClip from the Android share sheet. Files up to 10 MiB stay in shared desktop history for repeated downloads across server restarts, up to 100 files / 200 MiB. File contents and names are AES-256-GCM encrypted in transit. Failed shares remain in a local retryable inbox.
 - **Single Android APK.** The keyboard and file transfer are part of the same CloudClip app. [Download the latest Android release](https://github.com/sivab193/cloudclip/releases/latest/download/CloudClip-LAN-android.apk) and see the [Android pairing and keyboard guide](docs/ANDROID-LAN-APK.md).
 
 The web interface supports light and dark appearance. It follows the device theme until a visitor uses the header toggle, then remembers that choice. The current logo, colors, and component guidance are documented in [DESIGN.md](DESIGN.md).

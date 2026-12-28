@@ -11,6 +11,13 @@ class KeyboardModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("CloudClipKeyboard")
 
+    AsyncFunction("sharedItems") {
+      ShareInbox.list(requireNotNull(appContext.reactContext))
+    }
+    AsyncFunction("removeSharedItem") { id: String ->
+      ShareInbox.remove(requireNotNull(appContext.reactContext), id)
+    }
+
     Function("openSettings") {
       val context = requireNotNull(appContext.reactContext)
       context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

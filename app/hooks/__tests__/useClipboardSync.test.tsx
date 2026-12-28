@@ -7,6 +7,9 @@ import { apiService } from '../../service/apiService';
 import { getMasterKey } from '../../service/keyService';
 import { socketService } from '../../service/socketService';
 import { CustomClipboard } from '../../service/models';
+import * as Clipboard from 'expo-clipboard';
+import { getLocalServerConfig, getLocalClips, addLocalClip } from '../../service/localSyncService';
+import { getAutoReadSetting, getSyncState, setSyncState } from '../../service/syncEngine';
 
 const mockAuth = { user: { uid: 'a' }, encryptionReady: true, refreshEncryptionReady: jest.fn() };
 jest.mock('../../auth/AuthContext', () => ({ useAuth: () => mockAuth }));
@@ -19,10 +22,13 @@ jest.mock('../../service/apiService', () => ({
 }));
 jest.mock('../../service/keyService', () => ({ getMasterKey: jest.fn(), getMasterKeyId: () => 'key', lockLocal: jest.fn().mockResolvedValue(undefined) }));
 jest.mock('../../service/cryptoService', () => ({ isEnvelope: () => false, encryptEntry: () => 'ciphertext', hashText: (text: string) => text }));
-jest.mock('../../service/syncEngine', () => ({ getAutoReadSetting: jest.fn().mockResolvedValue(false) }));
+jest.mock('@react-native-async-storage/async-storage', () => require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
+jest.mock('expo-clipboard', () => ({ getStringAsync: jest.fn(), setStringAsync: jest.fn(), addClipboardListener: jest.fn(() => ({ remove: jest.fn() })) }));
+jest.mock('../../service/syncEngine', () => ({ ...jest.requireActual('../../service/syncEngine'), getAutoReadSetting: jest.fn().mockResolvedValue(false), getSyncState: jest.fn(), setSyncState: jest.fn() }));
 jest.mock('../../service/localSyncService', () => ({
   getLocalServerConfig: jest.fn().mockResolvedValue({ enabled: false, url: '', token: '' }),
   getLocalClips: jest.fn(), addLocalClip: jest.fn(), deleteLocalClip: jest.fn(), clearLocalClips: jest.fn(),
+  onLocalServerChanged: jest.fn(() => () => {}),
 }));
 jest.mock('../../service/socketService', () => ({ socketService: {
   connect: jest.fn(), disconnect: jest.fn(), onClipboardNew: jest.fn(), onClipboardDeleted: jest.fn(),
@@ -47,6 +53,52 @@ beforeEach(() => {
   AppState.currentState = 'active';
   jest.mocked(getMasterKey).mockResolvedValue(new Uint8Array(32));
   jest.mocked(apiService.getClipboards).mockResolvedValue([]);
+  jest.mocked(getLocalServerConfig).mockResolvedValue({ enabled: false, url: '', token: '' });
+  jest.mocked(getAutoReadSetting).mockResolvedValue(false);
+  jest.mocked(getSyncState).mockResolvedValue({ lastSyncedHash: null, lastSeenServerId: null });
+});
+
+it('refreshes LAN history while open and copies a new desktop clip when automatic sync is enabled', async () => {
+  jest.useFakeTimers();
+  jest.mocked(getLocalServerConfig).mockResolvedValue({ enabled: true, url: 'http://192.168.1.20:8765', token: 'token' });
+  jest.mocked(getLocalClips).mockResolvedValueOnce([]).mockResolvedValue([clip('desktop-copy')]);
+  jest.mocked(getAutoReadSetting).mockResolvedValue(true);
+  jest.mocked(Clipboard.getStringAsync).mockResolvedValue('');
+  await act(async () => { renderer = create(<Harness />); });
+  await act(async () => { jest.advanceTimersByTime(2000); });
+  expect(result.entries[0].content).toBe('desktop-copy');
+  expect(Clipboard.setStringAsync).toHaveBeenCalledWith('desktop-copy');
+  expect(setSyncState).toHaveBeenCalledWith({ lastSyncedHash: 'desktop-copy', lastSeenServerId: 'desktop-copy' }, 'local:http://192.168.1.20:8765');
+  await act(async () => renderer.unmount());
+  jest.useRealTimers();
+});
+
+it('pushes the latest external copy on foreground sync and does not poll while backgrounded', async () => {
+  jest.useFakeTimers();
+  jest.mocked(getLocalServerConfig).mockResolvedValue({ enabled: true, url: 'http://192.168.1.20:8765', token: 'token' });
+  jest.mocked(getLocalClips).mockResolvedValue([]);
+  jest.mocked(getAutoReadSetting).mockResolvedValue(true);
+  jest.mocked(Clipboard.getStringAsync).mockResolvedValue('external copy');
+  jest.mocked(addLocalClip).mockResolvedValue(clip('external copy'));
+  await act(async () => { renderer = create(<Harness />); });
+  expect(addLocalClip).toHaveBeenCalledWith(expect.anything(), 'external copy', 'Phone');
+  AppState.currentState = 'background';
+  const requests = jest.mocked(getLocalClips).mock.calls.length;
+  await act(async () => { jest.advanceTimersByTime(6000); });
+  expect(getLocalClips).toHaveBeenCalledTimes(requests);
+  await act(async () => renderer.unmount());
+  jest.useRealTimers();
+});
+
+it('does not overwrite a local copy made while LAN reconciliation is pending', async () => {
+  jest.mocked(getLocalServerConfig).mockResolvedValue({ enabled: true, url: 'http://192.168.1.20:8765', token: 'token' });
+  jest.mocked(getLocalClips).mockResolvedValue([clip('desktop-copy')]);
+  jest.mocked(getAutoReadSetting).mockResolvedValue(true);
+  jest.mocked(getSyncState).mockResolvedValue({ lastSyncedHash: 'before', lastSeenServerId: 'before' });
+  jest.mocked(Clipboard.getStringAsync).mockResolvedValueOnce('before').mockResolvedValue('new local copy');
+  await act(async () => { renderer = create(<Harness />); });
+  expect(Clipboard.setStringAsync).not.toHaveBeenCalled();
+  expect(setSyncState).not.toHaveBeenCalled();
 });
 afterEach(async () => { if (renderer) await act(async () => renderer.unmount()); });
 

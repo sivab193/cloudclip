@@ -23,6 +23,14 @@ The optional `CloudClipKeyboardService` is a native Android input method registe
 
 File transfers use a separate random 32-byte key generated on desktop server start. A SHA-256 digest of the key authenticates requests; AES-256-GCM with fresh 12-byte nonces encrypts filenames and file bytes. One incoming and one outgoing file can wait in desktop memory, each at most 10 MiB. Android uses the saved connection, system file/folder pickers and acknowledges only after a successful save; cancelled saves leave the file queued for retry. Stopping or restarting the desktop server discards pending files and rotates the code.
 
+## Retained LAN file history and foreground sync
+
+Home contains the clipboard and history; keyboard onboarding is dismissible and connection/keyboard controls live in Settings. LAN history refreshes every two seconds while the app is active, coalesces overlapping requests, and reacts to clipboard changes. Automatic clipboard read/write is opt-in. Resume uploads the latest unsynced local copy before applying a new remote clip. Ordinary Android apps cannot capture arbitrary clipboard changes in the background; foreground services do not bypass this restriction. The optional keyboard continues fetching history while its previews are open.
+
+The native Android share receiver accepts SEND and SEND_MULTIPLE intents. It copies granted content URIs into private app storage before the grant ends, with per-file, item-count and total-storage bounds. Text and files appear in a retryable share inbox. A successful upload removes the private inbox copy; failures retain it. File uploads carry stable IDs for deduplication after uncertain responses.
+
+The `/file-history` API is separate from the legacy one-file queue. A persistent 32-byte desktop file-history key is included in the pairing QR; existing pairings must rescan or enter it in mobile Settings. Metadata and binary payloads use the existing AES-GCM envelope format and the key digest authenticates requests. Desktop HistoryStore retains files across server/app restarts, with a 100-file / 200 MiB cap and 10 MiB per-file limit. Downloads retain the source for other devices. Deletion and normal retention pruning remove metadata and file bytes together. Stored local files are not additionally encrypted by CloudClip. The desktop host must be available to browse or download history.
+
 ## Regional cloud components
 
 ```mermaid

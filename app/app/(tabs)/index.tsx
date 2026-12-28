@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef, useCallback } from 'react';
-import { StyleSheet, View, Text, TouchableOpacity, SafeAreaView, ScrollView, TextInput, Platform, useWindowDimensions, ActivityIndicator } from 'react-native';
+import { StyleSheet, View, Text, TouchableOpacity, SafeAreaView, ScrollView, TextInput, Platform, useWindowDimensions } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { ThemedView } from '@/components/ThemedView';
 import { ThemedText } from '@/components/ThemedText';
@@ -19,12 +19,17 @@ import AmbientBackdrop from '@/components/AmbientBackdrop';
 import Reveal from '@/components/Reveal';
 import SiteFooter from '@/components/SiteFooter';
 import GatewayRegionRedirect from '@/components/GatewayRegionRedirect';
-import { useLocalSearchParams } from 'expo-router';
-import { getLocalServerConfig, setLocalServerConfig, testLocalServer } from '@/service/localSyncService';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useRouter, useLocalSearchParams } from 'expo-router';
+import { getLocalServerConfig, onLocalServerChanged } from '@/service/localSyncService';
 import { localOnly } from '@/config/buildMode';
 
 export default function Homepage() {
  const { login } = useLocalSearchParams<{ login?: string }>();
+ const router = useRouter();
+ const [onboarding, setOnboarding] = useState(false);
+ useEffect(() => { void AsyncStorage.getItem('cc.setupSeen').then(value => setOnboarding(value !== 'true')); }, []);
+ const finishSetup = async () => { await AsyncStorage.setItem('cc.setupSeen', 'true'); setOnboarding(false); };
  const t = useTheme();
  const styles = useThemedStyles(makeStyles);
  const [saveTextData, setSaveTextData] = useState('');
@@ -32,9 +37,6 @@ export default function Homepage() {
  const [alertMessage, setAlertMessage] = useState('');
  const [confirmationVisible, setConfirmationVisible] = useState(false);
  const [legacyPromptVisible, setLegacyPromptVisible] = useState(false);
- const [localUrl, setLocalUrl] = useState('');
- const [localToken, setLocalToken] = useState('');
- const [localBusy, setLocalBusy] = useState(false);
  const [configuredLocalUrl, setConfiguredLocalUrl] = useState('');
  const localConfigured = Boolean(configuredLocalUrl);
  const { user } = useAuth();
@@ -56,25 +58,15 @@ export default function Homepage() {
   setLegacyPromptVisible(false);
  }, [user?.uid]);
  useEffect(() => () => { if (alertTimer.current) clearTimeout(alertTimer.current); }, []);
- useEffect(() => { void getLocalServerConfig().then(config => { setLocalUrl(config.url); setLocalToken(config.token); setConfiguredLocalUrl(config.enabled && config.token ? config.url : ''); }); }, []);
+ useEffect(() => { void getLocalServerConfig().then(config => { setConfiguredLocalUrl(config.enabled && config.token ? config.url : ''); }); }, []);
  useEffect(() => {
   if (!legacyPromptShownRef.current && clipboardEntries.some(entry => entry.legacy)) {
    legacyPromptShownRef.current = true;
    setLegacyPromptVisible(true);
   }
  }, [clipboardEntries]);
+ useEffect(() => onLocalServerChanged(config => { setConfiguredLocalUrl(config.enabled ? config.url : ''); }), []);
  const handleCopy = (text: string) => { void setClipboard(text, showAlert, 'Copied to clipboard'); };
- const connectLocal = async () => {
-  setLocalBusy(true);
-  try {
-   const config = { enabled: true, url: localUrl.trim().replace(/\/+$/, ''), token: localToken.trim() };
-   await testLocalServer(config);
-   await setLocalServerConfig(config);
-   setLocalUrl(config.url); setLocalToken(config.token); setConfiguredLocalUrl(config.url);
-   showAlert('Connected. Reopen CloudClip once to start local sync.');
-  } catch (error) { showAlert(error instanceof Error ? error.message : 'Could not reach the desktop'); }
-  finally { setLocalBusy(false); }
- };
  const handlePaste = async () => {
   try { setSaveTextData(await getClipboard()); }
   catch { showAlert('Clipboard access was blocked. Paste into the text field instead.'); }
@@ -100,8 +92,8 @@ export default function Homepage() {
 			{!localOnly && <GatewayRegionRedirect />}
 			<Alert message={alertMessage} visible={alertVisible} />
 			<Confirmation
-				message="Delete all clipboard entries?"
-				subtitle="This removes them from all your devices."
+				message="Delete all text clips?"
+				subtitle="This removes shared text history. Files have their own delete action below."
 				visible={confirmationVisible}
 				onDismiss={() => setConfirmationVisible(false)}
 				buttons={[
@@ -127,15 +119,13 @@ export default function Homepage() {
 				<SafeAreaView style={styles.safeArea}>
 					<AmbientBackdrop />
 					<Header />
-					<KeyboardSetup />
+					{onboarding && Platform.OS !== 'web' && <View><KeyboardSetup /><TouchableOpacity onPress={() => { void finishSetup(); }} style={{ padding: 16, alignSelf: 'center' }}><Text style={{ color: t.primary }}>Done / Skip setup</Text></TouchableOpacity></View>}
 					<ThemedView style={styles.centerContainer}>
 						{(localOnly || !user) && !localConfigured ? (
-							<View>{!localOnly && <Description openLoginInitially={login === '1'} />}<ThemedView style={styles.localSetup}><ThemedText style={styles.cardTitle}>Connect to CloudClip on your Mac or Windows PC</ThemedText><Text style={styles.localHint}>Start Local network sync in the desktop app. Keep both devices on the same Wi-Fi, then enter the server URL and pairing token shown there. Your clips stay on that computer.</Text><TextInput autoCapitalize="none" autoCorrect={false} keyboardType="url" placeholder="http://192.168.1.20:8765" placeholderTextColor={t.placeholder} style={styles.localInput} value={localUrl} onChangeText={setLocalUrl} /><TextInput autoCapitalize="none" autoCorrect={false} secureTextEntry placeholder="Pairing token" placeholderTextColor={t.placeholder} style={styles.localInput} value={localToken} onChangeText={setLocalToken} /><TouchableOpacity disabled={localBusy || !localUrl.trim() || !localToken.trim()} style={[styles.saveButton, { alignSelf: 'flex-start', opacity: localUrl.trim() && localToken.trim() ? 1 : .5 }]} onPress={connectLocal}>{localBusy ? <ActivityIndicator color={t.onPrimary} /> : <Text style={styles.saveButtonText}>Connect locally</Text>}</TouchableOpacity></ThemedView></View>
+							<View>{!localOnly && <Description openLoginInitially={login === '1'} />}<ThemedView style={styles.localSetup}><ThemedText style={styles.cardTitle}>Your clipboard history</ThemedText><Text style={styles.localHint}>Pair a device to start saving and syncing clips.</Text><TouchableOpacity style={styles.saveButton} onPress={() => router.push('/settings')}><Text style={styles.saveButtonText}>Connect a device</Text></TouchableOpacity>{Platform.OS !== 'web' && <FileTransfer saveText={save} />}</ThemedView></View>
 						) : (
 							<Reveal>
 							<View style={styles.workspace}>
-							{localOnly && <ThemedView style={styles.localSetup}><ThemedText style={styles.cardTitle}>Desktop connection</ThemedText><Text style={styles.localHint}>To change computers or reconnect, enter the server URL and pairing token shown in CloudClip for macOS or Windows.</Text><TextInput autoCapitalize="none" autoCorrect={false} keyboardType="url" placeholder="http://192.168.1.20:8765" placeholderTextColor={t.placeholder} style={styles.localInput} value={localUrl} onChangeText={setLocalUrl} /><TextInput autoCapitalize="none" autoCorrect={false} secureTextEntry placeholder="Pairing token" placeholderTextColor={t.placeholder} style={styles.localInput} value={localToken} onChangeText={setLocalToken} /><TouchableOpacity disabled={localBusy || !localUrl.trim() || !localToken.trim()} style={[styles.saveButton, { alignSelf: 'flex-start', opacity: localUrl.trim() && localToken.trim() ? 1 : .5 }]} onPress={connectLocal}>{localBusy ? <ActivityIndicator color={t.onPrimary} /> : <Text style={styles.saveButtonText}>Save & test connection</Text>}</TouchableOpacity></ThemedView>}
-								{localConfigured && Platform.OS !== 'web' && <FileTransfer key={configuredLocalUrl} url={configuredLocalUrl} />}
 								<View style={styles.workspaceHero}>
 									<ThemedText style={styles.workspaceTitle}>Your clipboard.</ThemedText>
 									<ThemedText style={styles.workspaceSubtitle}>A place for the text you want to keep close.</ThemedText>
@@ -174,6 +164,7 @@ export default function Homepage() {
 										</TouchableOpacity>
 									</View>
 									<ClipboardScreen clipboardEntries={clipboardEntries} showAlert={showAlert} onDelete={remove} />
+									{Platform.OS !== 'web' && <FileTransfer saveText={save} />}
 								</ThemedView>
 							</View>
 							</Reveal>

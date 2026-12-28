@@ -89,6 +89,23 @@ class HistoryStore {
     return item;
   }
 
+  addFile(name, bytes, source = 'shared file', uploadId = null) {
+    const { MAX_FILE, safeName } = require('./file-transfer');
+    if (!safeName(name) || !Buffer.isBuffer(bytes) || bytes.length > MAX_FILE) throw new Error('Invalid file or file exceeds 10 MB');
+    const existing = uploadId && this.state.items.find(item => item.type === 'file' && item.uploadId === uploadId);
+    if (existing) return existing;
+    const files = this.state.items.filter(item => item.type === 'file');
+    if (files.length >= 100 || files.reduce((sum, item) => sum + item.size, 0) + bytes.length > 200 * 1024 * 1024) throw new Error('File history is full. Delete older files first.');
+    const id = crypto.randomUUID();
+    const filePath = path.join(this.captureDirectory, `${id}.file`);
+    fs.writeFileSync(filePath, bytes, { mode: 0o600 });
+    const item = { id, type: 'file', name, size: bytes.length, path: filePath, hash: hash(bytes), source, uploadId, pinned: false, createdAt: new Date().toISOString() };
+    this.state.items.unshift(item);
+    this.prune();
+    this.persist();
+    return item;
+  }
+
   updateSettings(next) {
     const retentionDays = Math.min(365, Math.max(1, Number(next.retentionDays) || DEFAULT_SETTINGS.retentionDays));
     const maxItems = Math.min(5000, Math.max(25, Number(next.maxItems) || DEFAULT_SETTINGS.maxItems));
@@ -100,6 +117,7 @@ class HistoryStore {
       maxItems,
       localServerPort: Math.min(65535, Math.max(1024, Number(next.localServerPort) || this.state.settings.localServerPort || 8765)),
       localServerToken: typeof next.localServerToken === 'string' && next.localServerToken ? next.localServerToken : this.state.settings.localServerToken,
+      fileHistoryKey: this.state.settings.fileHistoryKey || next.fileHistoryKey || null,
     };
     this.prune();
     this.persist();

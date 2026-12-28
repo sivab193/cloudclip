@@ -10,7 +10,7 @@ import { useTheme } from '@/hooks/useTheme';
 import SiteFooter from '@/components/SiteFooter';
 import { localOnly } from '@/config/buildMode';
 
-const UPDATED = localOnly ? 'December 26, 2026' : 'October 17, 2026';
+const UPDATED = localOnly ? 'December 28, 2026' : 'October 17, 2026';
 
 export default function PrivacyPolicy() {
   const styles = useThemedStyles(makeStyles);
@@ -30,11 +30,11 @@ export default function PrivacyPolicy() {
         <Text style={styles.heading}>What is stored</Text>
         <Text style={styles.body}>The desktop app stores clipboard history on the computer. The Android app stores the server address, pairing token, and connection preferences on your phone. The local server sends text clips over the local network using HTTP and a pairing token. This connection is not end-to-end encrypted; use a trusted private network and avoid sensitive text.</Text>
         <Text style={styles.heading}>Clipboard access and deletion</Text>
-        <Text style={styles.body}>You can paste and save text manually. This LAN build does not read the clipboard in the background. Delete individual clips or clear the history in the app or desktop app. Stop the local server in the desktop app to end access; clear this app's data to remove the saved pairing details from your phone.</Text>
+        <Text style={styles.body}>You can paste and save text manually. If you enable Automatic clipboard sync in Settings, CloudClip reads and syncs new clipboard text while open and copies new remote clips into your clipboard. On return from another app, the latest local copy is saved first. Android prevents ordinary apps from capturing other apps’ clipboard in the background. Delete individual clips or clear the history in the app or desktop app. Stop the local server in the desktop app to end access; clear this app's data to remove the saved pairing details from your phone.</Text>
         <Text style={styles.heading}>CloudClip Keyboard</Text>
         <Text style={styles.body}>The optional Android keyboard displays shared clipboard previews while the suggestion row or history is open. A short text prefix near the cursor can temporarily rank relevant clips on the device. Typed text and that prefix are never stored or sent to the paired desktop. Tap × to hide suggestions. Password and private input fields and the device lock screen hide history. Shared previews are cleared when the keyboard closes.</Text>
         <Text style={styles.heading}>Encrypted file transfer</Text>
-        <Text style={styles.body}>Files and filenames are encrypted using AES-256-GCM with the separate transfer code shown by your desktop. Pending files are kept in memory until saved, discarded, or the desktop server stops. Android uses the system picker for files and save locations. Files you save remain on that device until you delete them.</Text>
+        <Text style={styles.body}>Files and filenames are encrypted in transit using AES-256-GCM with the file history code included in your desktop pairing QR. Shared files are stored locally on the desktop until you delete them or retention expires. They remain available for repeated downloads after the server restarts. Files shared to CloudClip from other Android apps are copied into private app storage until uploaded successfully or discarded. Local stored files are not separately encrypted by CloudClip. File history is limited to 100 files and 200 MiB, with up to 10 MiB per file. Android uses system pickers for files and save locations. Saved copies remain on each device until you delete them.</Text>
         <Text style={styles.heading}>Contact</Text>
         <Text style={styles.body}>Questions or requests: sivaganesh1903@gmail.com</Text>
         </> : <>

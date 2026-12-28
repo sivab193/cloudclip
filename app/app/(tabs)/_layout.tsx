@@ -23,7 +23,7 @@ export default function TabLayout() {
         tabBarItemStyle: { paddingVertical: 7, borderRadius: 16 },
         tabBarInactiveTintColor: t.tabIconDefault,
         tabBarStyle: {
-          display: user && !localOnly ? 'flex' : 'none',
+          display: user || Platform.OS !== 'web' ? 'flex' : 'none',
           position: floating ? 'absolute' : 'relative',
           backgroundColor: t.glass,
           height: floating ? 68 : 64 + (Platform.OS === 'web' ? 0 : insets.bottom),
@@ -58,7 +58,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="sharedLinks"
         options={{
-          href: localOnly ? null : undefined,
+          href: localOnly || !user ? null : undefined,
           title: 'Shared',
           tabBarIcon: ({ color, focused }) => (
             <TabBarIcon name={focused ? 'share-social' : 'share-social-outline'} color={color} />
@@ -68,7 +68,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="sites"
         options={{
-          href: localOnly ? null : undefined,
+          href: localOnly || !user ? null : undefined,
           title: 'Sites',
           tabBarIcon: ({ color, focused }) => (
             <TabBarIcon name={focused ? 'globe' : 'globe-outline'} color={color} />
@@ -78,13 +78,14 @@ export default function TabLayout() {
       <Tabs.Screen
         name="account"
         options={{
-          href: localOnly ? null : undefined,
+          href: localOnly || !user ? null : undefined,
           title: 'Account',
           tabBarIcon: ({ color, focused }) => (
             <TabBarIcon name={focused ? 'person-circle' : 'person-circle-outline'} color={color} />
           ),
         }}
       />
+      <Tabs.Screen name="settings" options={{ title: 'Settings', tabBarIcon: ({ color, focused }) => <TabBarIcon name={focused ? 'settings' : 'settings-outline'} color={color} /> }} />
     </Tabs>
   );
 }

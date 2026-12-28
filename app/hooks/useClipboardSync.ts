@@ -9,6 +9,7 @@ import { getMasterKey, getMasterKeyId, lockLocal } from '@/service/keyService';
 import { decryptEntry, encryptEntry, isEnvelope, hashText } from '@/service/cryptoService';
 import { decide, getSyncState, setSyncState, getAutoReadSetting } from '@/service/syncEngine';
 import { CustomClipboard } from '@/service/models';
+import { onLocalServerChanged } from '@/service/localSyncService';
 import useDeviceDetails from './useDeviceDetails';
 import useAccountGuard from './useAccountGuard';
 import { addLocalClip, clearLocalClips, deleteLocalClip, getLocalClips, getLocalServerConfig, LocalServerConfig } from '@/service/localSyncService';
@@ -29,6 +30,9 @@ export default function useClipboardSync(showAlert: (message: string) => void) {
   const { deviceId, deviceName } = useDeviceDetails();
   const [data, setData] = useState<{ uid?: string; entries: DisplayClip[] }>({ entries: [] });
   const [localConfig, setLocalConfig] = useState<LocalServerConfig | null>(null);
+  const localIdentity = `${localConfig?.enabled}:${localConfig?.url}:${localConfig?.token}`;
+  const localEpoch = useRef({ identity: localIdentity, version: 0 });
+  if (localEpoch.current.identity !== localIdentity) localEpoch.current = { identity: localIdentity, version: localEpoch.current.version + 1 };
   const revision = useRef(0);
   const running = useRef<{ valid: () => boolean; rerun: boolean } | null>(null);
   const busy = useRef<(() => boolean) | null>(null);
@@ -43,7 +47,17 @@ export default function useClipboardSync(showAlert: (message: string) => void) {
   };
   const prepend = (clip: DisplayClip, valid: () => boolean) => update(current => [clip, ...current.filter(c => id(c) !== id(clip))].slice(0, 100), valid);
 
-  useEffect(() => { void getLocalServerConfig().then(setLocalConfig); }, []);
+  useEffect(() => {
+    let active = true;
+    let changed = false;
+    const unsubscribe = onLocalServerChanged(config => {
+      changed = true;
+      setData({ entries: [] });
+      setLocalConfig(config);
+    });
+    void getLocalServerConfig().then(config => { if (active && !changed) setLocalConfig(config); });
+    return () => { active = false; localEpoch.current.version++; unsubscribe(); };
+  }, []);
 
   const persist = async (text: string, key: Uint8Array, valid: () => boolean) => {
     const requestId = randomUUID();
@@ -60,7 +74,10 @@ export default function useClipboardSync(showAlert: (message: string) => void) {
   };
 
   const runForegroundSync = async () => {
-    const valid = capture();
+    if (!localConfig || localMode) return;
+    const accountValid = capture();
+    const version = localEpoch.current.version;
+    const valid = () => accountValid() && version === localEpoch.current.version;
     if (!valid() || !deviceId || !foreground()) return;
     if (running.current?.valid()) { running.current.rerun = true; return; }
     const operation = { valid, rerun: false };
@@ -106,7 +123,7 @@ export default function useClipboardSync(showAlert: (message: string) => void) {
   runRef.current = runForegroundSync;
 
   useEffect(() => {
-    if (localMode || !uid || !encryptionReady || !deviceId) return;
+    if (!localConfig || localMode || !uid || !encryptionReady || !deviceId) return;
     socketService.connect();
     socketService.onClipboardNew(async clip => {
       const valid = capture();
@@ -131,50 +148,81 @@ export default function useClipboardSync(showAlert: (message: string) => void) {
     const subscription = AppState.addEventListener('change', state => {
       if (state === 'active') void runRef.current();
     });
+    const clipboard = Clipboard.addClipboardListener(() => { if (foreground()) void runRef.current(); });
+    const timer = setInterval(() => { if (foreground()) void runRef.current(); }, 3000);
     const onVisible = () => { if (foreground()) void runRef.current(); };
     if (Platform.OS === 'web') document.addEventListener('visibilitychange', onVisible);
     return () => {
       invalidate();
       revision.current++;
       socketService.disconnect();
+      clipboard.remove();
+      clearInterval(timer);
       subscription.remove();
       if (Platform.OS === 'web') document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [uid, encryptionReady, deviceId, capture, invalidate, localMode]);
+  }, [uid, encryptionReady, deviceId, capture, invalidate, localMode, localConfig !== null]);
 
   useEffect(() => {
     if (!localMode || !localConfig) return;
     let active = true;
+    let inFlight = false;
+    let queued = false;
+    let lastError = '';
+    const version = localEpoch.current.version;
+    const valid = () => active && foreground() && version === localEpoch.current.version;
     const sync = async () => {
-      if (!active || !foreground()) return;
+      if (!valid()) return;
+      if (inFlight) { queued = true; return; }
+      inFlight = true;
+      const started = revision.current;
       try {
         const clips = await getLocalClips(localConfig);
-        if (!active) return;
+        if (!valid() || started !== revision.current) return;
         setData({ uid, entries: clips });
-        if (!await getAutoReadSetting()) return;
+        if (!await getAutoReadSetting() || !valid()) return;
         const deviceText = await Clipboard.getStringAsync();
         const latest = clips[0] ? { id: id(clips[0]), text: clips[0].content } : null;
         const syncKey = `local:${localConfig.url}`;
         const decision = decide(deviceText, latest, await getSyncState(syncKey));
+        if (!valid() || started !== revision.current) return;
         if (decision.action === 'push') {
           const saved = await addLocalClip(localConfig, decision.text, deviceName ?? 'Android');
-          if (active) setData({ uid, entries: [saved, ...clips.filter(item => id(item) !== id(saved))] });
+          if (!valid() || started !== revision.current) return;
+          setData({ uid, entries: [saved, ...clips.filter(item => id(item) !== id(saved))] });
           await setSyncState({ lastSyncedHash: hashText(decision.text), lastSeenServerId: id(saved) }, syncKey);
         } else if (decision.action === 'pull') {
-          if (await Clipboard.getStringAsync() === deviceText) await Clipboard.setStringAsync(decision.entry.text);
+          if (await Clipboard.getStringAsync() !== deviceText || !valid() || started !== revision.current) return;
+          await Clipboard.setStringAsync(decision.entry.text);
           await setSyncState({ lastSyncedHash: hashText(decision.entry.text), lastSeenServerId: decision.entry.id }, syncKey);
+        } else if (latest && valid()) {
+          await setSyncState({ lastSyncedHash: hashText(deviceText), lastSeenServerId: latest.id }, syncKey);
         }
-      } catch (error) { if (active) showAlert(error instanceof Error ? error.message : 'Local sync failed'); }
+        lastError = '';
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Local sync failed';
+        if (valid() && message !== lastError) { lastError = message; showAlert(message); }
+      } finally {
+        inFlight = false;
+        if (queued && valid()) { queued = false; void sync(); }
+      }
     };
     void sync();
+    const timer = setInterval(() => { void sync(); }, 2000);
+    const clipboard = Clipboard.addClipboardListener(() => { void sync(); });
     const subscription = AppState.addEventListener('change', state => { if (state === 'active') void sync(); });
-    return () => { active = false; subscription.remove(); };
+    return () => { active = false; clearInterval(timer); clipboard.remove(); subscription.remove(); };
+
   }, [localMode, localConfig?.url, localConfig?.token, deviceId, deviceName, uid]);
 
   const save = async (text: string) => {
     if (!text.trim()) throw new Error('Please enter some text to save');
     if (localMode && localConfig) {
+      const version = localEpoch.current.version;
+      revision.current++;
       const saved = await addLocalClip(localConfig, text, deviceName ?? 'Android');
+      if (version !== localEpoch.current.version) return false;
+      revision.current++;
       setData(current => ({ uid, entries: [saved, ...current.entries.filter(item => id(item) !== id(saved))] }));
       return true;
     }
@@ -193,7 +241,11 @@ export default function useClipboardSync(showAlert: (message: string) => void) {
   };
   const remove = async (clipId: string) => {
     if (localMode && localConfig) {
+      const version = localEpoch.current.version;
+      revision.current++;
       await deleteLocalClip(localConfig, clipId);
+      if (version !== localEpoch.current.version) return;
+      revision.current++;
       setData(current => ({ uid, entries: current.entries.filter(clip => id(clip) !== clipId) }));
       return;
     }
@@ -204,7 +256,11 @@ export default function useClipboardSync(showAlert: (message: string) => void) {
   };
   const clear = async () => {
     if (localMode && localConfig) {
+      const version = localEpoch.current.version;
+      revision.current++;
       await clearLocalClips(localConfig);
+      if (version !== localEpoch.current.version) return;
+      revision.current++;
       setData({ uid, entries: [] });
       return;
     }

@@ -7,6 +7,8 @@ interface KeyboardNativeModule {
   isEnabled(): boolean;
   publish(requestId: string, status: string, entriesJson: string): void;
   invalidate(): void;
+  sharedItems(): Promise<string>;
+  removeSharedItem(id: string): Promise<void>;
 }
 
 export const keyboard = Platform.OS === 'android'

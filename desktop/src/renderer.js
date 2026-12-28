@@ -25,19 +25,20 @@ const fileUrl = (filePath) => `file://${isWindows ? '/' : ''}${encodeURI(filePat
 
 function render() {
   const query = search.value.trim().toLocaleLowerCase();
-  const items = state.items.filter((item) => !query || item.type === 'text' && item.text.toLocaleLowerCase().includes(query));
+    const items = state.items.filter((item) => !query || (item.type === 'text' ? item.text : item.name || '').toLocaleLowerCase().includes(query));
   list.replaceChildren();
   for (const item of items) {
-    const template = document.querySelector(item.type === 'text' ? '#text-item' : '#image-item');
+    const template = document.querySelector(item.type === 'file' ? '#file-item' : item.type === 'text' ? '#text-item' : '#image-item');
     const element = template.content.firstElementChild.cloneNode(true);
     element.dataset.id = item.id;
     const recentIndex = state.items.findIndex((candidate) => candidate.id === item.id);
     const shortcut = element.querySelector('.shortcut-number');
     if (recentIndex >= 0 && recentIndex < 5) shortcut.textContent = `${isMac ? '⌘' : 'Ctrl+Alt+'}${recentIndex + 1}`;
     if (item.type === 'text') element.querySelector('.item-content strong').textContent = item.text.replace(/\s+/g, ' ');
+    else if (item.type === 'file') element.querySelector('.item-content strong').textContent = item.name;
     else element.querySelector('img').src = fileUrl(item.path);
     const copyButton = element.querySelector('[data-action=copy]');
-    const itemLabel = item.type === 'text' ? item.text.replace(/\s+/g, ' ').slice(0, 80) : 'screen capture';
+    const itemLabel = item.type === 'file' ? item.name : item.type === 'text' ? item.text.replace(/\s+/g, ' ').slice(0, 80) : 'screen capture';
     copyButton.setAttribute('aria-label', `Copy ${itemLabel}${recentIndex < 5 ? `, shortcut ${isMac ? 'Command' : 'Control Alt'} ${recentIndex + 1}` : ''}`);
     element.querySelector('.item-content small').textContent = `${item.pinned ? 'Pinned · ' : ''}${item.source} · ${timeLabel(item.createdAt)}${item.syncedAt ? ' · sent' : ''}`;
     const pin = element.querySelector('[data-action=pin]');
@@ -61,8 +62,13 @@ function renderLocalServer() {
   document.querySelector('#local-pairing').hidden = !localServerStatus.running;
   document.querySelector('#local-server-url').textContent = localServerStatus.url || '';
   document.querySelector('#local-server-token').textContent = localServerStatus.token || '';
+  const qr = document.querySelector('#local-pairing-qr');
+  qr.hidden = !localServerStatus.pairingQr;
+  if (localServerStatus.pairingQr) qr.src = localServerStatus.pairingQr;
+  else qr.removeAttribute('src');
   document.querySelector('#file-transfer').hidden = !localServerStatus.running;
   document.querySelector('#file-code').textContent = localServerStatus.fileCode || '';
+  document.querySelector('#file-history-code').textContent = localServerStatus.fileHistoryCode || '';
   void refreshFiles();
 }
 
@@ -132,7 +138,8 @@ list.addEventListener('click', async (event) => {
   const id = item.dataset.id; const action = button.dataset.action;
   if (action === 'copy') {
     const copied = await window.cloudclip.copy(id);
-    announce(copied ? `Copied to the clipboard. Paste with ${isMac ? 'Command V' : 'Ctrl+V'}.` : 'Could not copy this item. Its local file may be unavailable.');
+    const isFile = state.items.find(item => item.id === id)?.type === 'file';
+    announce(copied ? isFile ? 'File saved.' : `Copied to the clipboard. Paste with ${isMac ? 'Command V' : 'Ctrl+V'}.` : isFile ? 'Save cancelled or file unavailable.' : 'Could not copy this item. Its local file may be unavailable.');
   }
   if (action === 'pin') await window.cloudclip.togglePin(id);
   if (action === 'delete') await window.cloudclip.remove(id);

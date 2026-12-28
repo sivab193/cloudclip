@@ -18,11 +18,13 @@ const localAddress = () => {
 };
 
 class LocalClipboardServer {
-  constructor({ list, addText, remove, onChange }) {
+  constructor({ list, addText, remove, onChange, addFile, fileHistoryKey }) {
     this.list = list;
     this.addText = addText;
     this.remove = remove;
     this.onChange = onChange;
+    this.addFile = addFile;
+    this.fileHistoryKey = fileHistoryKey;
     this.server = null;
     this.port = null;
     this.token = null;
@@ -38,6 +40,7 @@ class LocalClipboardServer {
       port: this.port,
       fileCode: this.server ? this.fileKey.toString('base64') : null,
       token: this.server ? this.token : null,
+      fileHistoryCode: this.server && this.fileHistoryKey ? this.fileHistoryKey.toString('base64') : null,
     };
   }
 
@@ -117,9 +120,10 @@ class LocalClipboardServer {
   async handle(request, response) {
     if (request.method === 'GET' && request.url === '/health') return json(response, 200, { ok: true, name: 'CloudClip' });
     if (request.url === '/files') return this.handleFiles(request, response);
+    if (request.url === '/file-history' || request.url?.startsWith('/file-history/')) return this.handleFileHistory(request, response);
     if (!this.authorized(request)) return json(response, 401, { error: 'Pairing token required' });
     if (request.method === 'GET' && request.url === '/clips') {
-      const items = this.list().items.filter((item) => item.type === 'text').slice(0, 100).map((item) => ({ ...item, content: item.text }));
+      const items = this.list().items.filter((item) => item.type === 'text').sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '')).slice(0, 100).map((item) => ({ ...item, content: item.text }));
       return json(response, 200, items);
     }
     if (request.method === 'POST' && request.url === '/clips') {
@@ -148,6 +152,45 @@ class LocalClipboardServer {
       return json(response, removed ? 200 : 404, { ok: Boolean(removed) });
     }
     return json(response, 404, { error: 'Not found' });
+  }
+
+  async handleFileHistory(request, response) {
+    const key = this.fileHistoryKey;
+    if (!key || request.headers.authorization !== `Bearer ${crypto.createHash('sha256').update(key).digest('hex')}`) return json(response, 401, { error: 'Invalid file history code. Scan the desktop QR again.' });
+    const items = () => this.list().items.filter(item => item.type === 'file');
+    if (request.url === '/file-history' && request.method === 'GET') {
+      const metadata = items().map(({ id, name, size, createdAt, source }) => ({ id, name, size, createdAt, source }));
+      return json(response, 200, seal(key, 'history.json', Buffer.from(JSON.stringify(metadata)), 'desktop'));
+    }
+    if (request.url === '/file-history' && request.method === 'POST') {
+      try {
+        const chunks = []; let size = 0;
+        for await (const chunk of request) {
+          size += chunk.length;
+          if (size > MAX_BODY) return json(response, 413, { error: 'File too large' });
+          chunks.push(chunk);
+        }
+        const file = open(key, JSON.parse(Buffer.concat(chunks).toString()), 'mobile');
+        if (!this.server) return json(response, 409, { error: 'Server stopped' });
+        const uploadId = request.headers['x-upload-id'];
+        if (uploadId && (typeof uploadId !== 'string' || !/^[a-f0-9-]{36}$/.test(uploadId))) return json(response, 400, { error: 'Invalid upload ID' });
+        const item = this.addFile(file.name, file.bytes, 'Shared from mobile', uploadId || null);
+        this.onChange();
+        return json(response, 201, { id: item.id });
+      } catch (error) { return json(response, 400, { error: error.message || 'Invalid encrypted file' }); }
+    }
+    const match = request.url?.match(/^\/file-history\/([a-f0-9-]{36})$/);
+    const item = match && items().find(item => item.id === match[1]);
+    if (!item) return json(response, 404, { error: 'File no longer available' });
+    if (request.method === 'DELETE') {
+      this.remove(item.id); this.onChange();
+      return json(response, 200, { ok: true });
+    }
+    if (request.method === 'GET') {
+      try { return json(response, 200, seal(key, item.name, require('node:fs').readFileSync(item.path), 'desktop')); }
+      catch { return json(response, 404, { error: 'File no longer available' }); }
+    }
+    return json(response, 405, { error: 'Method not allowed' });
   }
 }
 

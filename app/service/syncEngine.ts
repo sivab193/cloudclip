@@ -2,8 +2,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { hashText } from './cryptoService';
 
 /**
- * Foreground-only clipboard sync. No background polling — modern mobile OSes
- * forbid it. When the app opens/foregrounds:
+ * Foreground clipboard reconciliation. Run on open, resume, clipboard changes,
+ * and periodic history refresh while active. Android blocks arbitrary background
+ * clipboard reads by ordinary apps. While open:
  * - device clipboard has something new (changed since we last synced, and not
  *   already the latest server entry) → PUSH it,
  * - otherwise a server entry we haven't seen yet → PULL it into the clipboard,
