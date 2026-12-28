@@ -9,6 +9,10 @@
     {
       "pattern": "cclip.cc/*",
       "zone_name": "cclip.cc"
+    },
+    {
+      "pattern": "www.cclip.cc/*",
+      "zone_name": "cclip.cc"
     }
   ],
   "assets": {

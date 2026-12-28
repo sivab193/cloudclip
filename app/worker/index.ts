@@ -67,6 +67,11 @@ async function download(request: Request, env: Env, release: (typeof RELEASES)[k
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+    if (url.hostname === 'www.cclip.cc') {
+      url.hostname = 'cclip.cc';
+      url.protocol = 'https:';
+      return Response.redirect(url.toString(), 308);
+    }
     const release = RELEASES[url.pathname as keyof typeof RELEASES];
     if (release) return download(request, env, release);
     if (url.pathname === '/s' || url.pathname.startsWith('/s/')) {
