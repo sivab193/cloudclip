@@ -10,9 +10,9 @@
     "start": "electron .",
     "test": "node --test test/*.test.js",
     "check": "node --check src/main.js && node --check src/preload.js && node --check src/history-store.js && node --check src/local-server.js && node --check src/file-transfer.js && node --check src/renderer.js && node --check src/overlay.js && node --check src/window-picker-preload.js && node --check src/window-picker.js",
-    "build:mac": "electron-builder --mac dmg zip",
+    "build:mac": "electron-builder --mac dmg zip --publish never",
     "build:dir": "electron-builder --dir",
-    "build:win": "electron-builder --win nsis zip",
+    "build:win": "electron-builder --win nsis zip --publish never",
     "build:store": "pwsh -NoProfile -File scripts/build-msix.ps1",
     "build:linux": "electron-builder --linux AppImage"
   },
@@ -30,6 +30,7 @@
     "appId": "com.cloudclip.desktop",
     "productName": "CloudClip",
     "asar": true,
+    "publish": null,
     "afterPack": "scripts/after-pack.js",
     "files": [
       "src/**/*",
